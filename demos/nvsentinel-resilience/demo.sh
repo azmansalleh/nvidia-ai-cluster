@@ -44,8 +44,12 @@ fi
 kube -n "$namespace" create job "$name" --from="cronjob/resilience-$action" --dry-run=client -o json |
   python3 -c 'import json,sys; j=json.load(sys.stdin); j["metadata"].pop("ownerReferences",None); json.dump(j,sys.stdout)' |
   kube -n "$namespace" create -f -
-if ! kube -n "$namespace" wait "job/$name" --for=condition=complete --timeout=120s; then
+if ! kube -n "$namespace" wait "job/$name" --for=jsonpath='{.status.conditions[0].status}'=True --timeout=120s --request-timeout=130s; then
   kube -n "$namespace" logs "job/$name" --tail=30 || true
   exit 1
 fi
 kube -n "$namespace" logs "job/$name" --tail=20
+if [[ "$(kube -n "$namespace" get "job/$name" -o jsonpath='{.status.succeeded}')" != 1 ]]; then
+  echo 'The publisher Job failed. See its logs above.' >&2
+  exit 1
+fi
