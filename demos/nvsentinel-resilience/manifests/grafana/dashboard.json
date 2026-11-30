@@ -1,14 +1,14 @@
 {
   "uid": "nvsentinel-resilience-demo",
   "title": "NVSentinel Health Demo",
-  "description": "Nonfatal synthetic GPU warning and recovery. Monitoring only; no datastore or node maintenance.",
+  "description": "Synthetic, nonfatal health reports across six checks. Uneven bursts and recoveries; monitoring only.",
   "tags": [
     "nvsentinel",
     "demo",
     "monitoring"
   ],
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "editable": true,
   "refresh": "5s",
   "time": {
@@ -61,37 +61,82 @@
           "text": "node002",
           "value": "node002"
         },
-        "sort": 1
+        "sort": 1,
+        "description": "The demo publisher runs on node002."
+      },
+      {
+        "name": "check",
+        "label": "Check",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\"}, check_name)",
+          "refId": "checks"
+        },
+        "definition": "label_values(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\"}, check_name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": "Demo.*",
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        },
+        "sort": 1,
+        "options": []
       }
     ]
   },
   "panels": [
+    {
+      "id": 12,
+      "title": "",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Synthetic health reports** \u00b7 GPU, ECC memory, thermal, NVLink, NIC, and PCIe checks. Warnings and recoveries change during each burst. Reports are nonfatal; the node stays Ready and schedulable."
+      }
+    },
     {
       "id": 1,
       "title": "Warning events received",
       "type": "stat",
       "gridPos": {
         "x": 0,
-        "y": 0,
-        "w": 6,
+        "y": 2,
+        "w": 4,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received demo events since the connector last restarted. No series exists until the first matching event.",
+      "description": "Received health reports since the connector last restarted. This counter does not show the current fault state.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\",is_healthy=\"false\"})",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
           "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No event yet"
+          "noValue": "No event yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
         },
         "overrides": []
       },
@@ -113,27 +158,79 @@
       "title": "Recovery events received",
       "type": "stat",
       "gridPos": {
-        "x": 6,
-        "y": 0,
-        "w": 6,
+        "x": 4,
+        "y": 2,
+        "w": 4,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received demo events since the connector last restarted. No series exists until the first matching event.",
+      "description": "Received health reports since the connector last restarted. This counter does not show the current fault state.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\",is_healthy=\"true\"})",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
           "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No event yet"
+          "noValue": "No event yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Check types observed",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Distinct demo check names received since the connector last restarted.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"}))",
+          "legendFormat": "Checks",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No event yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
         },
         "overrides": []
       },
@@ -156,8 +253,8 @@
       "type": "stat",
       "gridPos": {
         "x": 12,
-        "y": 0,
-        "w": 6,
+        "y": 2,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -189,7 +286,20 @@
                 }
               }
             }
-          ]
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -211,9 +321,9 @@
       "title": "Node schedulable",
       "type": "stat",
       "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
+        "x": 16,
+        "y": 2,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -225,7 +335,7 @@
         {
           "refId": "A",
           "expr": "1 - max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})",
-          "legendFormat": "{{node}} cordoned",
+          "legendFormat": "{{node}} schedulable",
           "instant": true
         }
       ],
@@ -245,7 +355,20 @@
                 }
               }
             }
-          ]
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -263,54 +386,14 @@
       }
     },
     {
-      "id": 5,
-      "title": "Warning and recovery receipts",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 16,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Cumulative received health events, split by healthy status. These counters do not represent the current fault state.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (node, is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\"})",
-          "legendFormat": "{{node}} healthy={{is_healthy}}",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
       "id": 6,
       "title": "Connector metrics available",
       "type": "stat",
       "gridPos": {
-        "x": 16,
-        "y": 4,
-        "w": 8,
-        "h": 8
+        "x": 20,
+        "y": 2,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -327,7 +410,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No scrape found"
+          "noValue": "No scrape found",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -342,6 +438,361 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Warning rate by check \u00b7 per minute",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rate of received synthetic warnings. New series need at least two scrapes; the first report can precede its rate sample.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (check_name) (rate(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{check_name}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Warnings by check",
+      "type": "bargauge",
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Received warnings by check since the connector last restarted.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "legendFormat": "{{check_name}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No warning yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Warning and recovery counters",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Cumulative received health events, split by healthy status. These counters do not represent the current fault state.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"})",
+          "legendFormat": "healthy={{is_healthy}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "healthy=false"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Warnings"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "healthy=true"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Recoveries"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Warnings and recoveries received",
+      "type": "piechart",
+      "gridPos": {
+        "x": 16,
+        "y": 14,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Received reports since the connector last restarted. Recovery counts do not cancel warning counts.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "legendFormat": "Warnings",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "legendFormat": "Recoveries",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Warnings"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recoveries"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "pieType": "donut",
+        "displayLabels": [
+          "name",
+          "percent"
+        ],
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "values": [
+            "value"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Received reports by check",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Cumulative warning and recovery receipts for each selected check. All reports are synthetic and nonfatal.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (check_name, is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"})",
+          "legendFormat": "{{check_name}} \u00b7 healthy={{is_healthy}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
   ]

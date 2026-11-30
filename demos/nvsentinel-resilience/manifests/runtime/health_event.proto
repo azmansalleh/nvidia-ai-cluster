@@ -22,6 +22,7 @@ message HealthEvent {
   bool isHealthy = 6;
   string message = 7;
   int32 recommendedAction = 8;
+  repeated string errorCode = 9;
   google.protobuf.Timestamp generatedTimestamp = 12;
   string nodeName = 13;
   int32 processingStrategy = 16;
