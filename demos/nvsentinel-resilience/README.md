@@ -6,7 +6,7 @@ Deploy the demo once with GitOps. Trigger a synthetic GPU fault during each pres
 
 1. Stop the old demo if it occupies these workers. This demo uses one GPU on `node001` and one on `node002`.
 2. Set `enabled: "true"` in this demo's `config.yaml`. Commit and push through the normal GitOps workflow.
-3. Complete the NVSentinel upgrade prerequisites in the root `manifests/UPGRADING.md`. Wait for the datastore, NVSentinel and demo applications to become healthy.
+3. Wait for the `nvsentinel` and `demo-nvsentinel-resilience` Argo CD applications to sync and become healthy.
 4. Open **NVSentinel Resilience Demo** in the existing Grafana instance. Select the Prometheus datasource and the two demo nodes. Confirm successful requests before triggering a fault.
 
 GitOps manages:
@@ -15,7 +15,6 @@ GitOps manages:
 - The dashboard ConfigMap labelled `grafana_dashboard: "1"` and the traffic ServiceMonitor.
 - Suspended `resilience-fault`, `resilience-recover` and `resilience-observe` CronJobs, used only as manual trigger templates.
 - NVSentinel settings and policies in `manifests/007-nvsentinel/values.yaml` and `manifests/007-nvsentinel/rules-values.yaml` at the repository root. Both files remain active when the demo is disabled.
-- The Percona MongoDB datastore, managed by AICR-generated applications, with persistent volumes on `local-path`.
 
 The workload, dashboard and trigger templates stay in `demo-nvsentinel-resilience`. Grafana and Prometheus discovery must include this namespace. Monitor labels use `release: kube-prometheus-stack`.
 

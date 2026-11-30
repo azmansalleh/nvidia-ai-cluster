@@ -158,13 +158,9 @@ fault-quarantine:
     percentage: 100
     maxNodes: 0
 node-drainer:
-  deleteAfterTimeoutMinutes: 60
-  drainGPUPods: true
-  evictionTimeoutInSeconds: '60'
-  partialDrainEnabled: false
-  systemNamespaces: ^(agentgateway-system|cert-manager|dynamo-system|gmp-system|gpu-operator|kai-scheduler|karta-system|kube-system|monitoring|network-operator|nktp|node-feature-discovery|nodewright|nvidia-dra-driver|nvsentinel|skyhook|snapshot)$
   userNamespaces:
   - name: demo-nvsentinel-resilience
     mode: Immediate
   - name: '*'
     mode: AllowCompletion
+  drainGPUPods: true

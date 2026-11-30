@@ -57,30 +57,33 @@ This bundle pins `v0.17.1`. Applies when upgrading from `>=0.16.9 <0.17.1` into 
 - https://github.com/kai-scheduler/KAI-Scheduler/releases/tag/v0.17.0
 - https://github.com/kai-scheduler/KAI-Scheduler/releases/tag/v0.17.1
 
-## nvsentinel: v1.31.0 to v1.34.0
+## nvsentinel: manual
 
-**AICR upgrade assessment: blocked.** AICR 1.3.0 has transition records only through NVSentinel v1.31.0. Its upgrade check does not approve this version change. Obtain an upstream assessment before rollout. A successful bundle build or Helm render does not establish upgrade safety. Strict Helm lint also flags the published chart version format, `v1.34.0`, as it did for `v1.31.0`.
+This bundle pins `v1.31.0`. Applies when upgrading from `>=1.28.0 <1.31.0` into `1.31.0`.
 
-This configuration adds a fresh Percona datastore because no NVSentinel datastore is deployed. It does not migrate an existing database. AICR bundles `psmdb-operator`, `nvsentinel-mongodb` and its client-certificate and connection resources separately. The NVSentinel chart's embedded MongoDB stays disabled.
+Three changes need operator action. A fatal health-events-analyzer event now cordons and drains its node through a new default fault-quarantine rule set, where v1.28.0 set only a node condition; it applies when the analyzer's effective processingStrategy is EXECUTE_REMEDIATION. With the remediation step and R610 or later drivers, XID 154 recovery actions now reset the GPU or reboot the node, where v1.28.0 reported CONTACT_SUPPORT. A custom generic-provider rebootImage without sh and cat no longer reboots nodes.
 
-The three MongoDB members use `local-path` volumes of 8 GiB each. They select the control-plane node to keep the GPU workers available. All three members share that node, so this placement does not protect against its failure. The control-plane node needs at least 3 CPU cores and 4.5 GiB available for MongoDB resource requests.
+**Before you start:** Where health-events-analyzer is deployed, its module-level processingStrategy and the processing_strategy of every enabled rule are neither EXECUTE_REMEDIATION nor UNSPECIFIED (an absent module value is the chart default, EXECUTE_REMEDIATION, and platform-connectors converts UNSPECIFIED to it), or fault-quarantine.ruleSets is set without the "Health events analyzer fatal error ruleset", or you accept that fatal analyzer events cordon and drain nodes from v1.31.0. Where the remediation step is composed and nodes run R610 or later drivers, you accept that an XID 154 recovery action resets the GPU or reboots the node, or you keep syslog-health-monitor events out of remediation. Where janitor-provider.csp.generic.rebootImage is a custom image, it contains sh and cat.
 
-1. Resolve the AICR upgrade assessment before publishing this candidate to the reconciled branch.
-2. Verify the control-plane label, available resources, `local-path` storage and the absence of another Percona operator.
-3. Review the v1.32.0, v1.33.0 and v1.34.0 release notes. Verify the DCGM version before rollout.
-4. Complete demo recovery before the upgrade. Keep `007-nvsentinel/rules-values.yaml` after the base values in the NVSentinel Application.
-5. Wait for the Percona operator, replica set, client certificate and NVSentinel controllers to become healthy before triggering a fault.
+**Reversible:** yes. helm rollback to the previous revision restores the previous workloads; the HealthEvent CRD only gains optional status fields, and the other CRDs differ only in an annotation. A cordon that the new rule set created survives the rollback: release it with kubectl uncordon once the node is safe to return. The rollback itself was not exercised in this record's lanes.
 
-Argo CD renders the new chart defaults with the supplied values. The new NVIDIA workloads are `nvidia-metadata-collector`, `pod-device-mapper` and `nvidia-labeler`. The previous `metadata-collector` DaemonSet is removed. Reboot/reset remediation stays disabled.
+**Steps for argocd:**
 
-The bundle build has no live snapshot evidence to exclude another Percona operator. That check remains necessary before deployment.
+1. `check-analyzer-strategy`: Where health-events-analyzer is deployed, read the effective strategies from the nv-sentinel values in the bundle: the module-level processingStrategy, and the processing_strategy of each enabled rule in health-events-analyzer.config, which replaces the module value for that rule when it is set. An absent module value is the chart default, EXECUTE_REMEDIATION, not STORE_ONLY: only the nvsentinel-health-events-analyzer mixin sets STORE_ONLY. UNSPECIFIED counts as EXECUTE_REMEDIATION too, because platform-connectors converts it. Also read fault-quarantine.ruleSets: when set, it replaces the chart's list, and the v1.31.0 rule set that cordons for a fatal analyzer event applies only while the effective list still contains "Health events analyzer fatal error ruleset". If a strategy above is EXECUTE_REMEDIATION and that rule set is present, a fatal analyzer event cordons and drains its node: accept that, or keep the v1.28.0 condition-only behavior by setting fault-quarantine.ruleSets to the chart's v1.31.0 default list without that rule set (carry every other rule set, since the list replaces the default). Setting STORE_ONLY instead also removes the node condition and the Kubernetes Event that EXECUTE_REMEDIATION set, so alerts that read them stop; set it at the module level and change or remove every enabled rule's own processing_strategy: EXECUTE_REMEDIATION, because a rule that keeps it still cordons and drains.\
+   *Why:* The new default rule set cordons for a fatal analyzer event, and fault-quarantine reads only EXECUTE_REMEDIATION events, so that strategy, set or inherited, is what turns a condition-only signal into a drain.
+2. `check-xid-154-actions`: Where the nvsentinel-remediation step is composed and any node runs an R610 or later driver, expect an XID 154 recovery action (PF FLR, OS Reboot, Bus Reset or System Reboot) to reset that GPU or reboot the node, where v1.28.0 cordoned and drained the node for the fatal event and repaired nothing. No setting restores that: the monitor's action mapping has no per-XID switch. To stop syslog events from acting at all, regenerate the bundle with --set nv-sentinel:syslog-health-monitor.processingStrategy=STORE_ONLY, which also stops their cordon and drain and keeps them from the analyzer's rules, since STORE_ONLY events are not analyzer input, and read the processingStrategy of each NIC pattern in the monitor's config, because a pattern's own value replaces the module's.\
+   *Why:* v1.31.0 maps the R610 wordings to COMPONENT_RESET and RESTART_BM, which fault-remediation acts on; v1.28.0 mapped them to CONTACT_SUPPORT, which it does not.
+3. `check-reboot-image`: Where the nvsentinel-remediation step is composed with janitor-provider.csp.provider: generic, read janitor-provider.csp.generic.rebootImage in the bundle. The shipped BusyBox image is compatible. A custom image must contain sh and cat: the v1.31.0 reboot Job first reads the host boot ID with cat and refuses to reboot when it cannot, which v1.28.0 did not do. Check the image with kubectl run reboot-image-check --rm -i --restart=Never --image=<image> -- sh -c 'cat /proc/sys/kernel/random/boot_id'.\
+   *Why:* A reboot image without cat makes every reboot Job exit non-zero before it reboots, so RESTART_VM and RESTART_BM repairs never reboot the node.
+4. `apply`: Re-run install.sh (helm), or commit the regenerated bundle and reconcile or sync it (flux, argocd, argocd-helm).\
+   *Why:* These deployers apply the chart's CRDs themselves, then roll the DaemonSets and Deployments to v1.31.0.
 
 **References:**
 
-- [NVSentinel v1.32.0](https://github.com/NVIDIA/NVSentinel/releases/tag/v1.32.0)
-- [NVSentinel v1.33.0](https://github.com/NVIDIA/NVSentinel/releases/tag/v1.33.0)
-- [NVSentinel v1.34.0](https://github.com/NVIDIA/NVSentinel/releases/tag/v1.34.0)
-- [AICR quarantine mixin](https://github.com/NVIDIA/aicr/blob/v1.3.0/recipes/mixins/nvsentinel-quarantine.yaml)
+- https://github.com/NVIDIA/NVSentinel/releases/tag/v1.29.0
+- https://github.com/NVIDIA/NVSentinel/releases/tag/v1.30.0
+- https://github.com/NVIDIA/NVSentinel/releases/tag/v1.31.0
+- https://github.com/NVIDIA/NVSentinel/blob/v1.31.0/docs/deprecations/gpu-health-monitor-dcgm-3-support-removal.md
 
 ## Dynamo 1.4.2 to 1.5.0 migration prerequisites
 

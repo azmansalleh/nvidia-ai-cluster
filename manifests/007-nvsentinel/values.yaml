@@ -2,46 +2,17 @@
 ---
 fullnameOverride: nvsentinel
 global:
-  certificateRotationEnabled: true
-  datastore:
-    auth:
-      clientCertSecretName: nvsentinel-mongodb-app-client
-      mechanism: x509
-      x509ApplicationUserDN: CN=mongo-user-client,OU=DGXC,O=Nvidia,L=SantaClara,ST=California,C=US
-      x509DgxcopsUserDN: CN=mongo-user-client,OU=DGXC,O=Nvidia,L=SantaClara,ST=California,C=US
-    connection:
-      database: HealthEventsDatabase
-    credentialsFromSecret:
-      name: nvsentinel-mongodb-uri
-    provider: mongodb
-    setupJob:
-      image:
-        repository: docker.io/percona/percona-server-mongodb
-        tag: 8.0.32-14@sha256:5ba5f240d2dc98bc6236ab1d79c0862c4b62dba9d98cd0ffdf716c30473d2d11
-    tls:
-      enabled: true
-  dryRun: false
   faultQuarantine:
     enabled: true
-  faultRemediation:
-    enabled: false
+  nodeDrainer:
+    enabled: true
   initContainerImage:
     repository: docker.io/library/busybox
     tag: 1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
-  janitor:
-    enabled: false
-  janitorProvider:
-    enabled: false
-  mongodbStore:
-    enabled: false
-  nodeDrainer:
-    enabled: true
   systemNodeTolerations:
     - operator: Exists
   tolerations:
     - operator: Exists
-gpu-health-monitor:
-  processingStrategy: EXECUTE_REMEDIATION
 incluster-file-server:
   persistence:
     storageClassName: local-path
@@ -76,9 +47,9 @@ labeler:
 networkPolicy:
   enabled: false
 platformConnector:
-  maxUnavailable: 1
   promConnector:
     enabled: true
+  maxUnavailable: 1
   resources:
     limits:
       cpu: 200m
@@ -87,11 +58,6 @@ platformConnector:
       cpu: 200m
       memory: 512Mi
   updateStrategy: RollingUpdate
-podMonitor:
-  enabled: true
-  interval: 5s
-  labels:
-    release: kube-prometheus-stack
 syslog-health-monitor:
   enabledChecks:
     - SysLogsXIDError
@@ -133,4 +99,9 @@ syslog-health-monitor:
       - enabled: true
         name: mlx5_napi_soft_lockup
         processingStrategy: STORE_ONLY
-  processingStrategy: EXECUTE_REMEDIATION
+
+podMonitor:
+  enabled: true
+  interval: 5s
+  labels:
+    release: kube-prometheus-stack
