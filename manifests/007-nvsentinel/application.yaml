@@ -5,6 +5,7 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: '5'
+    argocd.argoproj.io/skip-reconcile: 'false'
 spec:
   project: default
   sources:
@@ -14,7 +15,6 @@ spec:
     helm:
       valueFiles:
       - $values/manifests/007-nvsentinel/values.yaml
-      - $values/manifests/007-nvsentinel/rules-values.yaml
   - repoURL: https://github.com/azmansalleh/nvidia-ai-cluster.git
     targetRevision: main
     ref: values

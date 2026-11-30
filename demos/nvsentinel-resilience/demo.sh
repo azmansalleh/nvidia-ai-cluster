@@ -2,10 +2,50 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
-for interpreter in python3.13 python3.12 python3.11 python3; do
-  if command -v "$interpreter" >/dev/null && "$interpreter" -c 'import tomllib' 2>/dev/null; then
-    exec "$interpreter" "$(dirname "${BASH_SOURCE[0]}")/scripts/demo.py" "$@"
-  fi
+action="${1:-}"
+if [[ $# -gt 0 ]]; then shift; fi
+context=""
+execute=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --context) context="${2:?Specify a Kubernetes context}"; shift 2 ;;
+    --execute) execute=true; shift ;;
+    *) echo "Unknown argument: $1" >&2; exit 1 ;;
+  esac
 done
-echo "Python 3.11 or later is required." >&2
-exit 1
+if [[ -z "$context" || ! "$action" =~ ^(fault|recover|status)$ ]]; then
+  echo "Usage: $0 {fault|recover|status} --context CONTEXT [--execute]" >&2
+  exit 1
+fi
+kube() { kubectl --context="$context" --request-timeout=20s "$@"; }
+namespace=demo-nvsentinel-resilience
+if [[ "$action" == status ]]; then
+  kube get nodes
+  kube -n nvsentinel get pods
+  kube -n "$namespace" get jobs
+  exit 0
+fi
+name="resilience-$action-$(date +%s)-$RANDOM"
+if [[ "$execute" != true ]]; then
+  printf 'kubectl --context=%q -n %q create job %q --from=cronjob/resilience-%q\n' "$context" "$namespace" "$name" "$action"
+  exit 0
+fi
+active=$(kube -n nvsentinel get deployments -o custom-columns=NAME:.metadata.name,REPLICAS:.spec.replicas --no-headers |
+  awk '$1 ~ /^(fault-quarantine|node-drainer|fault-remediation|janitor|janitor-provider|lifecycle-manager)$/ && $2 != "0" {print $1}')
+if [[ -n "$active" ]]; then
+  printf 'Monitoring-only demo requires these controllers to be stopped:\n%s\n' "$active" >&2
+  exit 1
+fi
+if [[ "$(kube -n "$namespace" get cronjob "resilience-$action" -o jsonpath='{.spec.suspend}')" != true ]]; then
+  echo 'The publisher CronJob must remain suspended.' >&2
+  exit 1
+fi
+# Keep Jobs independent of CronJob history cleanup; the Job TTL removes them.
+kube -n "$namespace" create job "$name" --from="cronjob/resilience-$action" --dry-run=client -o json |
+  python3 -c 'import json,sys; j=json.load(sys.stdin); j["metadata"].pop("ownerReferences",None); json.dump(j,sys.stdout)' |
+  kube -n "$namespace" create -f -
+if ! kube -n "$namespace" wait "job/$name" --for=condition=complete --timeout=120s; then
+  kube -n "$namespace" logs "job/$name" --tail=30 || true
+  exit 1
+fi
+kube -n "$namespace" logs "job/$name" --tail=20

@@ -6,7 +6,7 @@ Independent workloads demo on the cluster. Each demo owns its deployment, config
 | Demo                                          | Namespace                   | GPU requirement        |
 | --------------------------------------------- | --------------------------- | ---------------------- |
 | [Dynamo model serving](dynamo-model-serving/) | `demo-dynamo-model-serving` | See demo prerequisites |
-| [NVSentinel resilience](nvsentinel-resilience/) | `demo-nvsentinel-resilience` | 2 GPUs across 2 workers; optional spare GPU |
+| [NVSentinel resilience](nvsentinel-resilience/) | `demo-nvsentinel-resilience` | None; monitoring only |
 
 
 Set `enabled: "true"` in a demo's `config.yaml`, then commit and push to enable  

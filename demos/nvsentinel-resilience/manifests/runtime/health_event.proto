@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+syntax = "proto3";
+package datamodels;
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+// Wire-compatible subset of NVSentinel's public health_event.proto.
+service PlatformConnector {
+  rpc HealthEventOccurredV1(HealthEvents) returns (google.protobuf.Empty) {}
+}
+message HealthEvents {
+  uint32 version = 1;
+  repeated HealthEvent events = 2;
+}
+message HealthEvent {
+  uint32 version = 1;
+  string agent = 2;
+  string componentClass = 3;
+  string checkName = 4;
+  bool isFatal = 5;
+  bool isHealthy = 6;
+  string message = 7;
+  int32 recommendedAction = 8;
+  google.protobuf.Timestamp generatedTimestamp = 12;
+  string nodeName = 13;
+  int32 processingStrategy = 16;
+  string id = 17;
+}

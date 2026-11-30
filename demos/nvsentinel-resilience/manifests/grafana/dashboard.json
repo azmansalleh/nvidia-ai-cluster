@@ -1,14 +1,14 @@
 {
   "uid": "nvsentinel-resilience-demo",
-  "title": "NVSentinel Resilience Demo",
-  "description": "Synthetic health events, real node quarantine and workload eviction. No physical repair is requested. Shared cluster actions are identified in panel titles.",
+  "title": "NVSentinel Health Demo",
+  "description": "Nonfatal synthetic GPU warning and recovery. Monitoring only; no datastore or node maintenance.",
   "tags": [
     "nvsentinel",
     "demo",
-    "resilience"
+    "monitoring"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "5s",
   "time": {
@@ -43,7 +43,7 @@
       },
       {
         "name": "node",
-        "label": "Demo nodes",
+        "label": "Node",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -54,12 +54,12 @@
           "refId": "nodes"
         },
         "refresh": 1,
-        "multi": true,
-        "includeAll": true,
+        "multi": false,
+        "includeAll": false,
         "allValue": ".+",
         "current": {
-          "text": "All",
-          "value": "$__all"
+          "text": "node002",
+          "value": "node002"
         },
         "sort": 1
       }
@@ -68,7 +68,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Ready inference workers",
+      "title": "Warning events received",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -80,19 +80,18 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Requires kube-state-metrics. Baseline is two workers on different nodes.",
+      "description": "Received demo events since the connector last restarted. No series exists until the first matching event.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (pod) (kube_pod_status_ready{namespace=\"demo-nvsentinel-resilience\",pod=~\"resilience-inference-agg-.*\",condition=\"true\"}))",
-          "legendFormat": "Ready workers",
-          "range": true
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\",is_healthy=\"false\"})",
+          "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No data"
+          "noValue": "No event yet"
         },
         "overrides": []
       },
@@ -111,7 +110,7 @@
     },
     {
       "id": 2,
-      "title": "Request success",
+      "title": "Recovery events received",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -123,19 +122,18 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "End-to-end requests from this demo only. No retry hides failed requests; no traffic produces no percentage.",
+      "description": "Received demo events since the connector last restarted. No series exists until the first matching event.",
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum(rate(demo_inference_requests_total{namespace=\"demo-nvsentinel-resilience\",outcome=\"success\"}[1m])) / sum(rate(demo_inference_requests_total{namespace=\"demo-nvsentinel-resilience\"}[1m]))",
-          "legendFormat": "Success",
-          "range": true
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\",is_healthy=\"true\"})",
+          "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "noValue": "No data"
+          "unit": "short",
+          "noValue": "No event yet"
         },
         "overrides": []
       },
@@ -154,7 +152,7 @@
     },
     {
       "id": 3,
-      "title": "Request latency p95",
+      "title": "Node Ready",
       "type": "stat",
       "gridPos": {
         "x": 12,
@@ -166,238 +164,13 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Full non-streaming request latency for successful and failed attempts; not TTFT.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(demo_inference_request_duration_seconds_bucket{namespace=\"demo-nvsentinel-resilience\"}[1m])))",
-          "legendFormat": "p95",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      }
-    },
-    {
-      "id": 4,
-      "title": "Completion tokens per second",
-      "type": "stat",
-      "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Completion tokens reported by successful requests, measured at the demo traffic client.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(rate(demo_inference_completion_tokens_total{namespace=\"demo-nvsentinel-resilience\"}[1m]))",
-          "legendFormat": "Tokens/s",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      }
-    },
-    {
-      "id": 5,
-      "title": "Request outcomes",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (outcome) (rate(demo_inference_requests_total{namespace=\"demo-nvsentinel-resilience\"}[1m]))",
-          "legendFormat": "{{outcome}}",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Request latency over time",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(demo_inference_request_duration_seconds_bucket{namespace=\"demo-nvsentinel-resilience\"}[1m])))",
-          "legendFormat": "p95",
-          "range": true
-        },
-        {
-          "refId": "B",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(demo_inference_request_duration_seconds_bucket{namespace=\"demo-nvsentinel-resilience\"}[1m])))",
-          "legendFormat": "p50",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 7,
-      "title": "Node schedulability",
-      "type": "state-timeline",
-      "gridPos": {
-        "x": 0,
-        "y": 11,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "0 means schedulable; 1 means cordoned. This is separate from Kubernetes Ready and GPU health.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})",
-          "legendFormat": "{{node}} cordoned",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No data",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Schedulable"
-                },
-                "1": {
-                  "text": "Cordoned"
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 8,
-      "title": "Kubernetes Ready",
-      "type": "state-timeline",
-      "gridPos": {
-        "x": 12,
-        "y": 11,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Ready can remain true during NVSentinel quarantine. A synthetic health event does not break the node.",
+      "description": "The synthetic warning does not change scheduling or Kubernetes Ready.",
       "targets": [
         {
           "refId": "A",
           "expr": "max by (node) (kube_node_status_condition{node=~\"$node\",condition=\"Ready\",status=\"true\"})",
           "legendFormat": "{{node}} Ready",
-          "range": true
+          "instant": true
         }
       ],
       "fieldConfig": {
@@ -421,76 +194,39 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
       }
     },
     {
-      "id": 9,
-      "title": "Demo health events received",
-      "type": "timeseries",
+      "id": 4,
+      "title": "Node schedulable",
+      "type": "stat",
       "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 12,
-        "h": 7
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Requires platformConnector.promConnector.enabled and successful NVSentinel scrapes. A counter increase marks receipt, not drain completion.",
+      "description": "The synthetic warning does not change scheduling or Kubernetes Ready.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (node, check_name, is_healthy) (increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\"}[1m]))",
-          "legendFormat": "{{node}} {{check_name}} healthy={{is_healthy}}",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 10,
-      "title": "NVSentinel quarantine",
-      "type": "state-timeline",
-      "gridPos": {
-        "x": 12,
-        "y": 18,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Missing series before the first quarantine is not proof of health. Verify source availability in Prometheus.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (node) (fault_quarantine_current_quarantined_nodes{node=~\"$node\"})",
-          "legendFormat": "{{node}} quarantined",
-          "range": true
+          "expr": "1 - max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})",
+          "legendFormat": "{{node}} cordoned",
+          "instant": true
         }
       ],
       "fieldConfig": {
@@ -502,10 +238,10 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "Not quarantined"
+                  "text": "Cordoned"
                 },
                 "1": {
-                  "text": "Quarantined"
+                  "text": "Schedulable"
                 }
               }
             }
@@ -514,35 +250,38 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
       }
     },
     {
-      "id": 11,
-      "title": "Drain outcomes",
+      "id": 5,
+      "title": "Warning and recovery receipts",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 25,
-        "w": 12,
-        "h": 7
+        "y": 4,
+        "w": 16,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Only selected nodes. Metrics can also include genuine incidents on these shared workers.",
+      "description": "Cumulative received health events, split by healthy status. These counters do not represent the current fault state.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (node, drain_status) (increase(node_drainer_events_processed_total{node=~\"$node\"}[1m]))",
-          "legendFormat": "{{node}} {{drain_status}}",
+          "expr": "sum by (node, is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",check_name=\"DemoGPUWarning\",node=~\"$node\"})",
+          "legendFormat": "{{node}} healthy={{is_healthy}}",
           "range": true
         }
       ],
@@ -564,112 +303,31 @@
       }
     },
     {
-      "id": 12,
-      "title": "Circuit breaker state (shared cluster)",
-      "type": "state-timeline",
-      "gridPos": {
-        "x": 12,
-        "y": 25,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Only the current state has a value of 1; an absent TRIPPED series is not a zero. The breaker affects the shared cluster.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "fault_quarantine_breaker_state{namespace=\"nvsentinel\"}",
-          "legendFormat": "{{state}}",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 13,
-      "title": "Mean completed eviction duration (shared cluster)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "This NVSentinel histogram has no per-node label. It includes all cluster drains and is not a demo-only measurement.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(rate(node_drainer_pod_eviction_duration_seconds_sum{namespace=\"nvsentinel\"}[5m])) / sum(rate(node_drainer_pod_eviction_duration_seconds_count{namespace=\"nvsentinel\"}[5m]))",
-          "legendFormat": "Mean eviction duration",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 14,
-      "title": "Traffic metric source available",
+      "id": 6,
+      "title": "Connector metrics available",
       "type": "stat",
       "gridPos": {
-        "x": 12,
-        "y": 32,
-        "w": 12,
-        "h": 7
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "1 means the load generator metrics scrape works. It does not prove inference is healthy.",
+      "description": "1 means at least one platform-connector metrics scrape succeeds. Check this source when demo metrics stay absent.",
       "targets": [
         {
           "refId": "A",
-          "expr": "max(up{namespace=\"demo-nvsentinel-resilience\",service=\"resilience-load\"})",
-          "legendFormat": "Scrape available",
-          "range": true
+          "expr": "max(up{namespace=\"nvsentinel\",pod=~\"platform-connectors-.*\"})",
+          "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No data"
+          "noValue": "No scrape found"
         },
         "overrides": []
       },
