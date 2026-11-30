@@ -13,6 +13,7 @@ test -n "$DEMO_TOKEN"
 export DEMO_TOKEN
 sequence=0
 checks='xid ecc thermal nvlink nic pcie'
+pending=''
 
 publish() {
   healthy=$1
@@ -58,8 +59,22 @@ repeat_warning() {
   repeat=0
   while [ "$repeat" -lt "$2" ]; do
     publish false "$1"
+    pending="$pending $1"
     repeat=$((repeat + 1))
   done
+}
+
+# Match each accepted occurrence with one recovery report in the same burst.
+recover_check() {
+  remaining=''
+  for pending_category in $pending; do
+    if [ "$pending_category" = "$1" ]; then
+      publish true "$1"
+    else
+      remaining="$remaining $pending_category"
+    fi
+  done
+  pending=$remaining
 }
 
 case "$mode" in
@@ -79,16 +94,17 @@ case "$mode" in
     sleep 7
     repeat_warning xid 4; repeat_warning ecc 2; repeat_warning nic 2
     sleep 11
-    publish true ecc; publish true thermal
+    recover_check ecc; recover_check thermal
     sleep 5
     repeat_warning pcie 3; repeat_warning nvlink 2
     sleep 9
-    publish true xid; publish true nic
+    recover_check xid; recover_check nic
     sleep 7
     repeat_warning xid 1; repeat_warning thermal 2
     sleep 10
-    publish true nvlink; publish true pcie
+    recover_check nvlink; recover_check pcie
     sleep 8
-    for category in $checks; do publish true "$category"; done
+    for category in $checks; do recover_check "$category"; done
+    test -z "$pending"
     ;;
 esac

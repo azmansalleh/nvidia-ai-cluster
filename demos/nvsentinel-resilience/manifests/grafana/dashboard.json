@@ -8,7 +8,7 @@
     "monitoring"
   ],
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": true,
   "refresh": "5s",
   "time": {
@@ -55,18 +55,19 @@
         },
         "refresh": 1,
         "multi": false,
-        "includeAll": false,
+        "includeAll": true,
         "allValue": ".+",
         "current": {
-          "text": "node002",
-          "value": "node002"
+          "text": "All",
+          "value": "$__all",
+          "selected": true
         },
         "sort": 1,
-        "description": "The demo publisher runs on node002."
+        "description": "Select All to show every node. The demo publisher runs on node002."
       },
       {
         "name": "check",
-        "label": "Check",
+        "label": "Error type",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -104,12 +105,12 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Synthetic health reports** \u00b7 GPU, ECC memory, thermal, NVLink, NIC, and PCIe checks. Warnings and recoveries change during each burst. Reports are nonfatal; the node stays Ready and schedulable."
+        "content": "**Synthetic health reports** \u00b7 GPU, ECC memory, thermal, NVLink, NIC, and PCIe checks. Each completed burst pairs every occurrence with a recovery. Reports are nonfatal; nodes stay Ready and schedulable."
       }
     },
     {
       "id": 1,
-      "title": "Warning events received",
+      "title": "Occurrences received",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -155,7 +156,7 @@
     },
     {
       "id": 2,
-      "title": "Recovery events received",
+      "title": "Recoveries received",
       "type": "stat",
       "gridPos": {
         "x": 4,
@@ -201,7 +202,7 @@
     },
     {
       "id": 7,
-      "title": "Check types observed",
+      "title": "Error types observed",
       "type": "stat",
       "gridPos": {
         "x": 8,
@@ -313,7 +314,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto"
+        "textMode": "value_and_name"
       }
     },
     {
@@ -382,7 +383,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto"
+        "textMode": "value_and_name"
       }
     },
     {
@@ -442,7 +443,7 @@
     },
     {
       "id": 8,
-      "title": "Warning rate by check \u00b7 per minute",
+      "title": "Occurrence rate by error \u00b7 per minute",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -459,7 +460,7 @@
         {
           "refId": "A",
           "expr": "sum by (check_name) (rate(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__rate_interval])) * 60",
-          "legendFormat": "{{check_name}}",
+          "legendFormat": "{{check_name}} (Occurred)",
           "instant": false,
           "range": true
         }
@@ -484,7 +485,122 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoGPUWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "GPU XID 13 (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoECCWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Correctable ECC (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoThermalWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Thermal margin (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNVLinkWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NVLink retries (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNICWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NIC link flap (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoPCIeWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PCIe replays (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "cyan"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -503,7 +619,7 @@
     },
     {
       "id": 9,
-      "title": "Warnings by check",
+      "title": "Occurrences by error",
       "type": "bargauge",
       "gridPos": {
         "x": 16,
@@ -520,7 +636,7 @@
         {
           "refId": "A",
           "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
-          "legendFormat": "{{check_name}}",
+          "legendFormat": "{{check_name}} (Occurred)",
           "instant": true,
           "range": false
         }
@@ -535,7 +651,122 @@
           },
           "noValue": "No warning yet"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoGPUWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "GPU XID 13 (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoECCWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Correctable ECC (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoThermalWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Thermal margin (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNVLinkWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NVLink retries (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNICWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NIC link flap (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoPCIeWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PCIe replays (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "cyan"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -554,7 +785,7 @@
     },
     {
       "id": 5,
-      "title": "Warning and recovery counters",
+      "title": "Occurrence and recovery counters",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -566,12 +797,20 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Cumulative received health events, split by healthy status. These counters do not represent the current fault state.",
+      "description": "Cumulative occurrence and recovery reports. These counters do not represent the current fault state.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"})",
-          "legendFormat": "healthy={{is_healthy}}",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "legendFormat": "Occurred",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "legendFormat": "Recovered",
+          "instant": false,
           "range": true
         }
       ],
@@ -592,7 +831,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "healthy=false"
+              "options": "Occurred"
             },
             "properties": [
               {
@@ -601,17 +840,13 @@
                   "mode": "fixed",
                   "fixedColor": "orange"
                 }
-              },
-              {
-                "id": "displayName",
-                "value": "Warnings"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "healthy=true"
+              "options": "Recovered"
             },
             "properties": [
               {
@@ -622,8 +857,14 @@
                 }
               },
               {
-                "id": "displayName",
-                "value": "Recoveries"
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
               }
             ]
           }
@@ -644,7 +885,7 @@
     },
     {
       "id": 10,
-      "title": "Warnings and recoveries received",
+      "title": "Occurrences and recoveries received",
       "type": "piechart",
       "gridPos": {
         "x": 16,
@@ -661,14 +902,14 @@
         {
           "refId": "A",
           "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
-          "legendFormat": "Warnings",
+          "legendFormat": "Occurred",
           "instant": true,
           "range": false
         },
         {
           "refId": "B",
           "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
-          "legendFormat": "Recoveries",
+          "legendFormat": "Recovered",
           "instant": true,
           "range": false
         }
@@ -685,7 +926,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Warnings"
+              "options": "Occurred"
             },
             "properties": [
               {
@@ -700,7 +941,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Recoveries"
+              "options": "Recovered"
             },
             "properties": [
               {
@@ -741,7 +982,7 @@
     },
     {
       "id": 11,
-      "title": "Received reports by check",
+      "title": "Error occurrences and recoveries",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -753,12 +994,19 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Cumulative warning and recovery receipts for each selected check. All reports are synthetic and nonfatal.",
+      "description": "Cumulative reports per error type. Solid lines show occurrences; dashed lines show recoveries. Matching pairs use the same color.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (check_name, is_healthy) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"})",
-          "legendFormat": "{{check_name}} \u00b7 healthy={{is_healthy}}",
+          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "legendFormat": "{{check_name}} (Occurred)",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "legendFormat": "{{check_name}} (Recovered)",
           "instant": false,
           "range": true
         }
@@ -779,7 +1027,296 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoGPUWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "GPU XID 13 (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoGPUWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "GPU XID 13 (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoECCWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Correctable ECC (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoECCWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Correctable ECC (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoThermalWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Thermal margin (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoThermalWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Thermal margin (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNVLinkWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NVLink retries (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNVLinkWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NVLink retries (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNICWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NIC link flap (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNICWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "NIC link flap (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoPCIeWarning (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PCIe replays (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "cyan"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoPCIeWarning (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PCIe replays (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "cyan"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
