@@ -841,6 +841,7 @@ componentRefs:
     version: 0.5.1
   - chart: nvsentinel
     dependencyRefs:
+      - nvsentinel-mongodb
       - cert-manager
     healthCheckAsserts: |
       # Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
@@ -862,7 +863,7 @@ componentRefs:
       # Validates that NVSentinel is running and healthy in the nvsentinel
       # namespace. Checks that the labeler deployment has at least one
       # available replica, that the required DaemonSets gated on the labeler's
-      # driver.installed node label (metadata-collector,
+      # driver.installed node label (nvidia-metadata-collector,
       # syslog-health-monitor-regular; the optional syslog-health-monitor-kata
       # legitimately has 0 desired without Kata nodes and is excluded) are
       # actually rolled out, and that no pods
@@ -903,9 +904,28 @@ componentRefs:
                       namespace: nvsentinel
                     status:
                       (availableReplicas > `0`): true
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      name: nvidia-labeler
+                      namespace: nvsentinel
+                    status:
+                      (availableReplicas > `0`): true
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: DaemonSet
+                    metadata:
+                      name: pod-device-mapper
+                      namespace: nvsentinel
+                    status:
+                      (desiredNumberScheduled > `0`): true
+                      (numberReady == desiredNumberScheduled): true
           - name: validate-driver-labeled-daemonsets-rolled-out
             try:
-              # metadata-collector and syslog-health-monitor-regular select on
+              # nvidia-metadata-collector and syslog-health-monitor-regular select on
               # the nvsentinel.dgxc.nvidia.com/driver.installed node label, which
               # the labeler applies only when it can observe a GPU driver pod.
               # Where the driver ships in the node image (AKS azure-managed, GKE
@@ -925,7 +945,7 @@ componentRefs:
               # syslog-health-monitor-kata and gpu-health-monitor-dcgm-3.x are
               # deliberately NOT asserted: both legitimately have 0 desired pods
               # on clusters without Kata nodes / DCGM 3.x GPUs.
-              # metadata-collector uses the NEGATIVE (error-op) form, not a
+              # nvidia-metadata-collector uses the NEGATIVE (error-op) form, not a
               # positive assert: the bundle-time RuntimeClass gate explicitly
               # permits disabling the subchart (global.metadataCollector.enabled
               # =false renders no DaemonSet), so a positive existence assert
@@ -944,7 +964,7 @@ componentRefs:
                     apiVersion: apps/v1
                     kind: DaemonSet
                     metadata:
-                      name: metadata-collector
+                      name: nvidia-metadata-collector
                       namespace: nvsentinel
                     status:
                       # `> `0`: false` rather than `== `0`: true`: kyverno-json's
@@ -960,7 +980,7 @@ componentRefs:
                     apiVersion: apps/v1
                     kind: DaemonSet
                     metadata:
-                      name: metadata-collector
+                      name: nvidia-metadata-collector
                       namespace: nvsentinel
                     status:
                       (numberReady < desiredNumberScheduled): true
@@ -977,7 +997,7 @@ componentRefs:
                     apiVersion: apps/v1
                     kind: DaemonSet
                     metadata:
-                      name: metadata-collector
+                      name: nvidia-metadata-collector
                       namespace: nvsentinel
                     ((status.updatedNumberScheduled || `0`) < status.desiredNumberScheduled): true
               - error:
@@ -985,13 +1005,13 @@ componentRefs:
                     apiVersion: apps/v1
                     kind: DaemonSet
                     metadata:
-                      name: metadata-collector
+                      name: nvidia-metadata-collector
                       namespace: nvsentinel
                     ((status.observedGeneration || `0`) < metadata.generation): true
               # syslog-health-monitor-regular: same negative form — the
               # syslog-health-monitor subchart is switchable via its chart
               # condition (global.syslogHealthMonitor.enabled) exactly like
-              # metadata-collector, and the driver-label gate's consumer-aware
+              # nvidia-metadata-collector, and the driver-label gate's consumer-aware
               # skip treats it as an optional label consumer, so the one
               # coherent rule is "explicitly-disabled consumers render nothing
               # and validation tolerates their absence; rendered consumers must
@@ -1471,10 +1491,52 @@ componentRefs:
                       ((initContainerStatuses || `[]`)[?state.waiting.reason == 'CrashLoopBackOff' || state.waiting.reason == 'ImagePullBackOff' || state.waiting.reason == 'ErrImagePull' || state.waiting.reason == 'CreateContainerConfigError'] | length(@) > `0`): true
     name: nvsentinel
     namespace: nvsentinel
+    overrides:
+      global:
+        certificateRotationEnabled: true
+        datastore:
+          auth:
+            clientCertSecretName: nvsentinel-mongodb-app-client
+            mechanism: x509
+            x509ApplicationUserDN: CN=mongo-user-client,OU=DGXC,O=Nvidia,L=SantaClara,ST=California,C=US
+            x509DgxcopsUserDN: CN=mongo-user-client,OU=DGXC,O=Nvidia,L=SantaClara,ST=California,C=US
+          connection:
+            database: HealthEventsDatabase
+          credentialsFromSecret:
+            name: nvsentinel-mongodb-uri
+          provider: mongodb
+          setupJob:
+            image:
+              repository: docker.io/percona/percona-server-mongodb
+              tag: 8.0.32-14@sha256:5ba5f240d2dc98bc6236ab1d79c0862c4b62dba9d98cd0ffdf716c30473d2d11
+          tls:
+            enabled: true
+        dryRun: false
+        faultQuarantine:
+          enabled: true
+        faultRemediation:
+          enabled: false
+        janitor:
+          enabled: false
+        janitorProvider:
+          enabled: false
+        mongodbStore:
+          enabled: false
+        nodeDrainer:
+          enabled: true
+      gpu-health-monitor:
+        processingStrategy: EXECUTE_REMEDIATION
+      node-drainer:
+        deleteAfterTimeoutMinutes: 60
+        drainGPUPods: true
+        evictionTimeoutInSeconds: "60"
+        partialDrainEnabled: false
+      syslog-health-monitor:
+        processingStrategy: EXECUTE_REMEDIATION
     source: oci://ghcr.io/nvidia
     type: Helm
     valuesFile: components/nvsentinel/values.yaml
-    version: v1.31.0
+    version: v1.34.0
   - chart: prometheus-adapter
     healthCheckAsserts: |
       # Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
@@ -2032,6 +2094,137 @@ componentRefs:
     source: oci://ghcr.io/ai-dynamo/snapshot
     type: Helm
     version: 0.3.0
+  - chart: psmdb-operator
+    healthCheckAsserts: |+
+      # Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+      #
+      # Licensed under the Apache License, Version 2.0 (the "License");
+      # you may not use this file except in compliance with the License.
+      # You may obtain a copy of the License at
+      #
+      #     http://www.apache.org/licenses/LICENSE-2.0
+      #
+      # Unless required by applicable law or agreed to in writing, software
+      # distributed under the License is distributed on an "AS IS" BASIS,
+      # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+      # See the License for the specific language governing permissions and
+      # limitations under the License.
+
+      # Percona Operator for MongoDB: the operator is up and its CRDs are served.
+      apiVersion: chainsaw.kyverno.io/v1alpha1
+      kind: Test
+      metadata:
+        name: psmdb-operator-health
+      spec:
+        timeouts:
+          assert: 5m
+        steps:
+          - try:
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      name: psmdb-operator
+                      namespace: nvsentinel
+                    status:
+                      (availableReplicas > `0`): true
+              - assert:
+                  resource:
+                    apiVersion: apiextensions.k8s.io/v1
+                    kind: CustomResourceDefinition
+                    metadata:
+                      name: perconaservermongodbs.psmdb.percona.com
+                    status:
+                      (conditions[?type == 'Established' && status == 'True'] | length(@) > `0`): true
+
+    name: psmdb-operator
+    namespace: nvsentinel
+    source: https://percona.github.io/percona-helm-charts/
+    type: Helm
+    valuesFile: components/psmdb-operator/values.yaml
+    version: 1.23.2
+  - chart: psmdb-db
+    dependencyRefs:
+      - psmdb-operator
+      - cert-manager
+    healthCheckAsserts: |
+      apiVersion: chainsaw.kyverno.io/v1alpha1
+      kind: Test
+      metadata:
+        name: nvsentinel-mongodb-quarantine-health
+      spec:
+        timeouts:
+          assert: 5m
+        steps:
+          - try:
+              - assert:
+                  resource:
+                    apiVersion: psmdb.percona.com/v1
+                    kind: PerconaServerMongoDB
+                    metadata:
+                      name: nvsentinel-mongodb
+                      namespace: nvsentinel
+                    status:
+                      state: ready
+              # readyReplicas is omitempty, hence the null-coalescing.
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: StatefulSet
+                    metadata:
+                      name: nvsentinel-mongodb-rs0
+                      namespace: nvsentinel
+                    (spec.replicas > `0` && (status.readyReplicas || `0`) == spec.replicas): true
+              - assert:
+                  resource:
+                    apiVersion: cert-manager.io/v1
+                    kind: Certificate
+                    metadata:
+                      name: nvsentinel-mongodb-app-client
+                      namespace: nvsentinel
+                    status:
+                      (conditions[?type == 'Ready' && status == 'True'] | length(@) > `0`): true
+              - assert:
+                  resource:
+                    apiVersion: v1
+                    kind: Secret
+                    metadata:
+                      name: nvsentinel-mongodb-uri
+                      namespace: nvsentinel
+                    (keys(data)[?@ == 'MONGODB_URI'] | length(@) == `1`): true
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      name: fault-quarantine
+                      namespace: nvsentinel
+                    status:
+                      (availableReplicas > `0`): true
+              - assert:
+                  resource:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      name: node-drainer
+                      namespace: nvsentinel
+                    status:
+                      (availableReplicas > `0`): true
+    manifestFiles:
+      - components/nvsentinel-mongodb/manifests/client-certificate.yaml
+      - components/nvsentinel-mongodb/manifests/connection.yaml
+    name: nvsentinel-mongodb
+    namespace: nvsentinel
+    overrides:
+      replsets:
+        rs0:
+          nodeSelector:
+            node-role.kubernetes.io/control-plane: ""
+    source: https://percona.github.io/percona-helm-charts/
+    type: Helm
+    valuesFile: components/nvsentinel-mongodb/values.yaml
+    version: 1.23.3
 constraints:
   - name: K8s.server.version
     value: '>= 1.34'
@@ -2049,6 +2242,8 @@ deploymentOrder:
   - k8s-ephemeral-storage-metrics
   - kai-scheduler
   - nvidia-dra-driver-gpu
+  - psmdb-operator
+  - nvsentinel-mongodb
   - nvsentinel
   - prometheus-adapter
   - grove

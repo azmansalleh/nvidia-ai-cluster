@@ -19,7 +19,10 @@ The following components are included in deployment order:
 | k8s-ephemeral-storage-metrics | Helm | 1.19.2 | 1 | monitoring |
 | kai-scheduler | Helm | v0.17.1 | 1 | kai-scheduler |
 | nvidia-dra-driver-gpu | Helm | 0.5.1 | 1 | nvidia-dra-driver |
-| nvsentinel | Helm | v1.31.0 | 5 | nvsentinel |
+| psmdb-operator | Helm | 1.23.2 | 1 | nvsentinel |
+| nvsentinel-mongodb | Helm | 1.23.3 | 5 | nvsentinel |
+| nvsentinel-mongodb-post | Local chart | - | 6 | nvsentinel |
+| nvsentinel | Helm | v1.34.0 | 9 | nvsentinel |
 | prometheus-adapter | Helm | 5.3.0 | 1 | monitoring |
 | grove | Helm | v0.1.0-alpha.14 | 1 | dynamo-system |
 | dynamo-platform | Helm | 1.6.2 | 5 | dynamo-system |
@@ -36,7 +39,7 @@ for the `argocd` deployer. A fresh install can skip this.
 |-----------|---------|-----------------------------|
 | nodewright-operator | manual | `<0.18.0` |
 | kai-scheduler | manual | `>=0.16.9 <0.17.1` |
-| nvsentinel | manual | `>=1.28.0 <1.31.0` |
+| nvsentinel | blocked: AICR 1.3.0 has no assessment | `v1.31.0` |
 
 ## Prerequisites
 
@@ -133,8 +136,9 @@ path-based single-source `application.yaml`.
 │   ├── values.yaml            # Static values (multi-source helm.valueFiles)
 │   └── application.yaml       # Multi-source Application (sync-wave: 1)
 ├── 007-nvsentinel/
-│   ├── values.yaml            # Static values (multi-source helm.valueFiles)
-│   └── application.yaml       # Multi-source Application (sync-wave: 5)
+│   ├── values.yaml            # Component and datastore settings
+│   ├── rules-values.yaml      # Quarantine and drain policies
+│   └── application.yaml       # Multi-source Application (sync-wave: 9)
 ├── 008-prometheus-adapter/
 │   ├── values.yaml            # Static values (multi-source helm.valueFiles)
 │   └── application.yaml       # Multi-source Application (sync-wave: 1)
@@ -150,6 +154,17 @@ path-based single-source `application.yaml`.
 ├── 012-snapshot/
 │   ├── values.yaml            # Static values (multi-source helm.valueFiles)
 │   └── application.yaml       # Multi-source Application (sync-wave: 9)
+├── 013-psmdb-operator/
+│   ├── values.yaml
+│   └── application.yaml       # Sync-wave: 1
+├── 014-nvsentinel-mongodb/
+│   ├── values.yaml
+│   └── application.yaml       # Sync-wave: 5
+├── 015-nvsentinel-mongodb-post/
+│   ├── Chart.yaml
+│   ├── templates/             # Client certificate and connection Secret
+│   ├── values.yaml
+│   └── application.yaml       # Sync-wave: 6
 ```
 
 `--dynamic` is not supported with `--deployer argocd` — use `--deployer
@@ -166,7 +181,10 @@ Components are deployed in order using Argo CD sync-waves:
 - **Wave 1**: k8s-ephemeral-storage-metrics
 - **Wave 1**: kai-scheduler
 - **Wave 1**: nvidia-dra-driver-gpu
-- **Wave 5**: nvsentinel
+- **Wave 1**: psmdb-operator
+- **Wave 5**: nvsentinel-mongodb
+- **Wave 6**: nvsentinel-mongodb-post
+- **Wave 9**: nvsentinel
 - **Wave 1**: prometheus-adapter
 - **Wave 1**: grove
 - **Wave 5**: dynamo-platform

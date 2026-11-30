@@ -17,7 +17,9 @@ Configuration generated with AICR 1.3.0 and reconciled by Argo CD.
 | Ephemeral storage metrics | 1.19.2 | `monitoring` |
 | KAI Scheduler | v0.17.1 | `kai-scheduler` |
 | NVIDIA DRA driver | 0.5.1 | `nvidia-dra-driver` |
-| NVSentinel | v1.31.0 | `nvsentinel` |
+| NVSentinel | v1.34.0 | `nvsentinel` |
+| Percona Operator for MongoDB | 1.23.2 | `nvsentinel` |
+| NVSentinel datastore (Percona) | 1.23.3 | `nvsentinel` |
 | Prometheus Adapter | 5.3.0 | `monitoring` |
 | Grove | v0.1.0-alpha.14 | `dynamo-system` |
 | Dynamo Platform | 1.6.2 | `dynamo-system` |
