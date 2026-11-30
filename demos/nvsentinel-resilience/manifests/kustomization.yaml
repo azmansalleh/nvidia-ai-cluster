@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: demo-nvsentinel-resilience
+resources:
+- inference.yaml
+- traffic.yaml
+- triggers.yaml
+configMapGenerator:
+- name: resilience-runtime
+  files:
+  - load.py=runtime/load.py
+  - publish.py=runtime/publish.py
+- name: resilience-dashboard
+  files:
+  - nvsentinel-resilience.json=grafana/dashboard.json
+  options:
+    labels:
+      grafana_dashboard: '1'
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,264 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Suspended templates: GitOps never publishes a health event. Trigger with demo.sh.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: resilience-observe
+spec:
+  schedule: 0 0 * * *
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: resilience-publisher
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: resilience-publisher
+        spec:
+          nodeName: node002
+          restartPolicy: Never
+          serviceAccountName: resilience-publisher
+          automountServiceAccountToken: false
+          tolerations:
+          - key: node.kubernetes.io/unschedulable
+            operator: Exists
+            effect: NoSchedule
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          containers:
+          - name: publish
+            image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.5.0-nemotron-3.5-lightning-dev.1@sha256:a5f95c0e8d0a8c116e6c8a213157ee4338fe066022f8db19b41e37a0ce0c9fe4
+            command:
+            - python3
+            - /demo/publish.py
+            - observe
+            env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            resources:
+              requests:
+                cpu: 50m
+                memory: 96Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: runtime
+              mountPath: /demo
+              readOnly: true
+            - name: socket
+              mountPath: /var/run/nvsentinel
+              readOnly: true
+            - name: token
+              mountPath: /var/run/demo-token
+              readOnly: true
+          volumes:
+          - name: runtime
+            configMap:
+              name: resilience-runtime
+          - name: socket
+            hostPath:
+              path: /var/run/nvsentinel
+              type: Directory
+          - name: token
+            projected:
+              sources:
+              - serviceAccountToken:
+                  audience: platform-connector.nvsentinel.nvidia.com
+                  expirationSeconds: 600
+                  path: token
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: resilience-fault
+spec:
+  schedule: 0 0 * * *
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: resilience-publisher
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: resilience-publisher
+        spec:
+          nodeName: node002
+          restartPolicy: Never
+          serviceAccountName: resilience-publisher
+          automountServiceAccountToken: false
+          tolerations:
+          - key: node.kubernetes.io/unschedulable
+            operator: Exists
+            effect: NoSchedule
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          containers:
+          - name: publish
+            image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.5.0-nemotron-3.5-lightning-dev.1@sha256:a5f95c0e8d0a8c116e6c8a213157ee4338fe066022f8db19b41e37a0ce0c9fe4
+            command:
+            - python3
+            - /demo/publish.py
+            - fault
+            env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            resources:
+              requests:
+                cpu: 50m
+                memory: 96Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: runtime
+              mountPath: /demo
+              readOnly: true
+            - name: socket
+              mountPath: /var/run/nvsentinel
+              readOnly: true
+            - name: token
+              mountPath: /var/run/demo-token
+              readOnly: true
+          volumes:
+          - name: runtime
+            configMap:
+              name: resilience-runtime
+          - name: socket
+            hostPath:
+              path: /var/run/nvsentinel
+              type: Directory
+          - name: token
+            projected:
+              sources:
+              - serviceAccountToken:
+                  audience: platform-connector.nvsentinel.nvidia.com
+                  expirationSeconds: 600
+                  path: token
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: resilience-recover
+spec:
+  schedule: 0 0 * * *
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: resilience-publisher
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: resilience-publisher
+        spec:
+          nodeName: node002
+          restartPolicy: Never
+          serviceAccountName: resilience-publisher
+          automountServiceAccountToken: false
+          tolerations:
+          - key: node.kubernetes.io/unschedulable
+            operator: Exists
+            effect: NoSchedule
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          containers:
+          - name: publish
+            image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.5.0-nemotron-3.5-lightning-dev.1@sha256:a5f95c0e8d0a8c116e6c8a213157ee4338fe066022f8db19b41e37a0ce0c9fe4
+            command:
+            - python3
+            - /demo/publish.py
+            - recover
+            env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            resources:
+              requests:
+                cpu: 50m
+                memory: 96Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: runtime
+              mountPath: /demo
+              readOnly: true
+            - name: socket
+              mountPath: /var/run/nvsentinel
+              readOnly: true
+            - name: token
+              mountPath: /var/run/demo-token
+              readOnly: true
+          volumes:
+          - name: runtime
+            configMap:
+              name: resilience-runtime
+          - name: socket
+            hostPath:
+              path: /var/run/nvsentinel
+              type: Directory
+          - name: token
+            projected:
+              sources:
+              - serviceAccountToken:
+                  audience: platform-connector.nvsentinel.nvidia.com
+                  expirationSeconds: 600
+                  path: token

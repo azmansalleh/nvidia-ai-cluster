@@ -2,6 +2,10 @@
 ---
 fullnameOverride: nvsentinel
 global:
+  faultQuarantine:
+    enabled: true
+  nodeDrainer:
+    enabled: true
   initContainerImage:
     repository: docker.io/library/busybox
     tag: 1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
@@ -43,6 +47,8 @@ labeler:
 networkPolicy:
   enabled: false
 platformConnector:
+  promConnector:
+    enabled: true
   maxUnavailable: 1
   resources:
     limits:
@@ -93,3 +99,9 @@ syslog-health-monitor:
       - enabled: true
         name: mlx5_napi_soft_lockup
         processingStrategy: STORE_ONLY
+
+podMonitor:
+  enabled: true
+  interval: 5s
+  labels:
+    release: kube-prometheus-stack
