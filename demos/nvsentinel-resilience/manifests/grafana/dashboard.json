@@ -1,18 +1,18 @@
 {
   "uid": "nvsentinel-resilience-demo",
   "title": "NVSentinel Health Demo",
-  "description": "Synthetic, nonfatal health reports across six checks. Uneven bursts and recoveries; monitoring only.",
+  "description": "Synthetic demo activity scoped to the Grafana time picker. Totals use the selected range; graphs show rolling counts over that duration.",
   "tags": [
     "nvsentinel",
     "demo",
     "monitoring"
   ],
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "editable": true,
   "refresh": "5s",
   "time": {
-    "from": "now-15m",
+    "from": "now-10m",
     "to": "now"
   },
   "timezone": "browser",
@@ -105,12 +105,12 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Synthetic health reports** \u00b7 GPU, ECC memory, thermal, NVLink, NIC, and PCIe checks. Each completed burst pairs every occurrence with a recovery. Reports are nonfatal; nodes stay Ready and schedulable."
+        "content": "**Recent demo activity** \u00b7 Counts follow the time picker (default: last 10 minutes). Reports age out of the window. These are activity counts; node status appears in the Ready and schedulable panels."
       }
     },
     {
       "id": 1,
-      "title": "Occurrences received",
+      "title": "Occurrences \u00b7 selected range",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -122,29 +122,31 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received health reports since the connector last restarted. This counter does not show the current fault state.",
+      "description": "Estimated reports received within the selected Grafana time range. Uses the time picker, not the lifetime counter.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range]))",
           "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No event yet",
+          "noValue": "No data",
           "color": {
             "mode": "fixed",
             "fixedColor": "orange"
-          }
+          },
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -156,7 +158,7 @@
     },
     {
       "id": 2,
-      "title": "Recoveries received",
+      "title": "Recoveries \u00b7 selected range",
       "type": "stat",
       "gridPos": {
         "x": 4,
@@ -168,29 +170,31 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received health reports since the connector last restarted. This counter does not show the current fault state.",
+      "description": "Estimated reports received within the selected Grafana time range. Uses the time picker, not the lifetime counter.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"}[$__range]))",
           "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No event yet",
+          "noValue": "No data",
           "color": {
             "mode": "fixed",
             "fixedColor": "green"
-          }
+          },
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -202,7 +206,7 @@
     },
     {
       "id": 7,
-      "title": "Error types observed",
+      "title": "Error types \u00b7 selected range",
       "type": "stat",
       "gridPos": {
         "x": 8,
@@ -214,11 +218,11 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Distinct demo check names received since the connector last restarted.",
+      "description": "Distinct error types with occurrences within the selected Grafana time range. Returns zero when none occurred in that window.",
       "targets": [
         {
           "refId": "A",
-          "expr": "count(sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\"}))",
+          "expr": "sum(sum by (check_name) (increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range])) > bool 0)",
           "legendFormat": "Checks",
           "instant": true,
           "range": false
@@ -227,18 +231,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No event yet",
+          "noValue": "No data",
           "color": {
             "mode": "fixed",
             "fixedColor": "blue"
-          }
+          },
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -619,7 +625,7 @@
     },
     {
       "id": 9,
-      "title": "Occurrences by error",
+      "title": "Occurrences by error \u00b7 selected range",
       "type": "bargauge",
       "gridPos": {
         "x": 16,
@@ -631,11 +637,11 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received warnings by check since the connector last restarted.",
+      "description": "Estimated occurrences per error type within the selected Grafana time range. Change the time picker to change the counting window.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "expr": "sum by (check_name) (increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range]))",
           "legendFormat": "{{check_name}} (Occurred)",
           "instant": true,
           "range": false
@@ -649,7 +655,7 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "No warning yet"
+          "noValue": "No data"
         },
         "overrides": [
           {
@@ -771,7 +777,7 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -785,7 +791,7 @@
     },
     {
       "id": 5,
-      "title": "Occurrence and recovery counters",
+      "title": "Occurrences and recoveries \u00b7 rolling window",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -797,18 +803,18 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Cumulative occurrence and recovery reports. These counters do not represent the current fault state.",
+      "description": "Each point shows estimated reports in the preceding window. The window duration equals the selected Grafana time range. With Last 10 minutes selected, the latest point reaches zero after 10 minutes without reports.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range]))",
           "legendFormat": "Occurred",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"}[$__range]))",
           "legendFormat": "Recovered",
           "instant": false,
           "range": true
@@ -825,7 +831,9 @@
             "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
-          }
+          },
+          "min": 0,
+          "decimals": 0
         },
         "overrides": [
           {
@@ -875,7 +883,7 @@
           "displayMode": "list",
           "placement": "bottom",
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         },
         "tooltip": {
@@ -885,7 +893,7 @@
     },
     {
       "id": 10,
-      "title": "Occurrences and recoveries received",
+      "title": "Occurrences and recoveries \u00b7 selected range",
       "type": "piechart",
       "gridPos": {
         "x": 16,
@@ -897,18 +905,18 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Received reports since the connector last restarted. Recovery counts do not cancel warning counts.",
+      "description": "Estimated occurrence and recovery reports within the selected Grafana time range. Older reports do not contribute to these totals.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range]))",
           "legendFormat": "Occurred",
           "instant": true,
           "range": false
         },
         {
           "refId": "B",
-          "expr": "sum(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "expr": "sum(increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"}[$__range]))",
           "legendFormat": "Recovered",
           "instant": true,
           "range": false
@@ -920,7 +928,9 @@
           "decimals": 0,
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "noValue": "No data",
+          "min": 0
         },
         "overrides": [
           {
@@ -958,7 +968,7 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -982,7 +992,7 @@
     },
     {
       "id": 11,
-      "title": "Error occurrences and recoveries",
+      "title": "Error occurrences and recoveries \u00b7 rolling window",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -994,18 +1004,18 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Cumulative reports per error type. Solid lines show occurrences; dashed lines show recoveries. Matching pairs use the same color.",
+      "description": "Each point shows reports per error type over a rolling window equal to the selected range duration. Solid lines show occurrences; dashed lines show recoveries. Older reports age out of the window.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"})",
+          "expr": "sum by (check_name) (increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"false\"}[$__range]))",
           "legendFormat": "{{check_name}} (Occurred)",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "sum by (check_name) (health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"})",
+          "expr": "sum by (check_name) (increase(health_events_total{agent=\"nvsentinel-resilience-demo\",node=~\"$node\",check_name=~\"$check\",is_healthy=\"true\"}[$__range]))",
           "legendFormat": "{{check_name}} (Recovered)",
           "instant": false,
           "range": true
@@ -1025,7 +1035,8 @@
             "lineWidth": 2,
             "showPoints": "never",
             "spanNulls": false
-          }
+          },
+          "noValue": "No data"
         },
         "overrides": [
           {
@@ -1323,7 +1334,7 @@
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         },
         "tooltip": {

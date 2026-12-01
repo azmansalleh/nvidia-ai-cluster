@@ -4,7 +4,7 @@ Show synthetic GPU, memory, thermal, NVLink, NIC, and PCIe warnings in [Grafana]
 
 1. Commit and push the files through GitOps. Wait for `nvsentinel` and `demo-nvsentinel-resilience` to become healthy.
 2. Open **NVSentinel Health Demo**. Select the Prometheus datasource, **All** nodes, and all error types. The trigger runs on `node002`.
-3. Run the burst from this directory. Watch the warning rates, check distribution, and recovery counters change for approximately two minutes.
+3. Run the burst from this directory. Watch the warning rates, check distribution, and recovery counts change for approximately two minutes.
 
 ```bash
 export DEMO_CONTEXT=kubernetes-admin@asalleh-h200-k8s
@@ -17,7 +17,9 @@ Use `fault` to send one warning per check. Use `recover` to send one recovery pe
 
 The chart labels use names such as **GPU XID 13 (Occurred)** and **GPU XID 13 (Recovered)**. Matching pairs share a color; recovered lines are dashed.
 
-The counters record received health events since the connector starts. They do not show the current fault state. The rate charts need two scrapes before a new series appears. Missing series before the first report are expected.
+Use Grafana’s time picker to select the counting window. The default is **Last 10 minutes**. Totals and error distributions cover that selected range. Each graph point shows a rolling count over the same duration. After reports stop, the latest values reach zero once they age out of the selected window.
+
+Earlier peaks remain visible in the graph’s history. Recovery reports do not immediately remove occurrences from the window. Counts are estimates from Prometheus scrapes; new series need two samples. These charts show activity, not the current fault state.
 
 GitOps installs the dashboard, publisher configuration, ServiceAccount, and three suspended CronJobs. Each trigger creates one Job on `node002`. Jobs expire after one hour. The demo requests no GPUs, persistent volumes, additional services, or datastore. Logs remain in the publisher pods.
 
