@@ -1,0 +1,59 @@
+# Demo quarantine only. Existing workloads continue on the cordoned node.
+global:
+  faultQuarantine:
+    enabled: true
+  nodeDrainer:
+    enabled: false
+  faultRemediation:
+    enabled: false
+  janitor:
+    enabled: false
+  janitorProvider:
+    enabled: false
+  lifecycleManager:
+    enabled: false
+
+fault-quarantine:
+  nodeSelector:
+    kubernetes.io/hostname: node001
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  validation:
+    enabled: false
+  circuitBreaker:
+    enabled: true
+    # The rule targets one of two GPU workers. Repeated demos use the same node.
+    percentage: 100
+    maxNodes: 0
+    maxCordonedNodes: 0
+    maxCordonedPercentage: 0
+    duration: 5m
+  # Replace the built-in rules. Only this check can quarantine this node.
+  ruleSets:
+  - enabled: true
+    version: '1'
+    name: demo-node-quarantine
+    match:
+      all:
+      - kind: HealthEvent
+        expression: >-
+          event.agent == 'nvsentinel-resilience-demo' &&
+          event.checkName == 'DemoNodeQuarantine' && event.componentClass == 'GPU'
+      - kind: Node
+        expression: >-
+          node.metadata.name == 'node002' &&
+          !('k8saas.nvidia.com/ManagedByNVSentinel' in node.metadata.labels &&
+          node.metadata.labels['k8saas.nvidia.com/ManagedByNVSentinel'] == 'false') &&
+          !('nvsentinel.dgxc.nvidia.com/managed' in node.metadata.labels &&
+          node.metadata.labels['nvsentinel.dgxc.nvidia.com/managed'] == 'false')
+    cordon:
+      shouldCordon: true
+    taint:
+      key: demo.nvsentinel.nvidia.com/quarantined
+      value: 'true'
+      effect: NoSchedule

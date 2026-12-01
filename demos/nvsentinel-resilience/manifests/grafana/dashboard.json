@@ -1,14 +1,15 @@
 {
   "uid": "nvsentinel-resilience-demo",
   "title": "NVSentinel Health Demo",
-  "description": "Synthetic demo activity scoped to the Grafana time picker. Totals use the selected range; graphs show rolling counts over that duration.",
+  "description": "NVSentinel demo quarantine and recovery on node002. Node panels show Kubernetes state; event counts use the selected Grafana time range.",
   "tags": [
     "nvsentinel",
     "demo",
-    "monitoring"
+    "monitoring",
+    "quarantine"
   ],
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "editable": true,
   "refresh": "5s",
   "time": {
@@ -101,11 +102,11 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 3
       },
       "options": {
         "mode": "markdown",
-        "content": "**Recent demo activity** \u00b7 Counts follow the time picker (default: last 10 minutes). Reports age out of the window. These are activity counts; node status appears in the Ready and schedulable panels."
+        "content": "**Quarantine demo:** run `quarantine`, wait for **Cordoned + demo taint**, then run `recover`. NVSentinel changes node002; existing pods continue. Node panels show actual state. Event counts use the selected time range."
       }
     },
     {
@@ -114,7 +115,7 @@
       "type": "stat",
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -162,7 +163,7 @@
       "type": "stat",
       "gridPos": {
         "x": 4,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -210,7 +211,7 @@
       "type": "stat",
       "gridPos": {
         "x": 8,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -260,7 +261,7 @@
       "type": "stat",
       "gridPos": {
         "x": 12,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -268,7 +269,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "The synthetic warning does not change scheduling or Kubernetes Ready.",
+      "description": "Actual Kubernetes Ready state. The demo cordon and NoSchedule taint leave existing pods running.",
       "targets": [
         {
           "refId": "A",
@@ -329,7 +330,7 @@
       "type": "stat",
       "gridPos": {
         "x": 16,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -337,7 +338,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "The synthetic warning does not change scheduling or Kubernetes Ready.",
+      "description": "Actual Kubernetes scheduling state. NVSentinel cordons node002 for the dedicated quarantine check and uncordons it after recovery.",
       "targets": [
         {
           "refId": "A",
@@ -398,7 +399,7 @@
       "type": "stat",
       "gridPos": {
         "x": 20,
-        "y": 2,
+        "y": 3,
         "w": 4,
         "h": 4
       },
@@ -448,12 +449,286 @@
       }
     },
     {
+      "id": 13,
+      "title": "Demo NoSchedule taint",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Actual demo taint per node. Clear means the node exists in kube-state-metrics and has no matching demo taint. Other taints do not affect this panel.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (node) (kube_node_spec_taint{node=~\"$node\",key=\"demo.nvsentinel.nvidia.com/quarantined\",value=\"true\",effect=\"NoSchedule\"})) or on (node) (0 * (max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})))",
+          "legendFormat": "{{node}} demo taint",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Clear"
+                },
+                "1": {
+                  "text": "Applied"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 14,
+      "title": "Running pods",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current Running pods on selected nodes. Excludes demo publisher Jobs. Normal workload rollouts can also change this count.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (node) (max by (namespace, pod, node) (kube_pod_info{node=~\"$node\",namespace!=\"demo-nvsentinel-resilience\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{phase=\"Running\",namespace!=\"demo-nvsentinel-resilience\"}))",
+          "legendFormat": "{{node}} running pods",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 15,
+      "title": "Node quarantine timeline",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Actual state per node: scheduling flag plus the demo NoSchedule taint. Recovery returns the latest state to Schedulable; earlier quarantines remain in history. This panel ignores the Error type filter.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})) + on (node) (2 * ((max by (node) (kube_node_spec_taint{node=~\"$node\",key=\"demo.nvsentinel.nvidia.com/quarantined\",value=\"true\",effect=\"NoSchedule\"})) or on (node) (0 * (max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})))))",
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Schedulable",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Cordoned",
+                  "color": "orange"
+                },
+                "2": {
+                  "text": "Demo taint only",
+                  "color": "orange"
+                },
+                "3": {
+                  "text": "Cordoned + demo taint",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Running pods on selected nodes",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Running-pod count over time, excluding demo publisher Jobs. Cordon and the demo NoSchedule taint do not evict these pods. Counts can change for unrelated workload activity.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (node) (max by (namespace, pod, node) (kube_pod_info{node=~\"$node\",namespace!=\"demo-nvsentinel-resilience\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{phase=\"Running\",namespace!=\"demo-nvsentinel-resilience\"}))",
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 8,
       "title": "Occurrence rate by error \u00b7 per minute",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 15,
         "w": 16,
         "h": 8
       },
@@ -605,6 +880,25 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNodeQuarantine (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Node quarantine (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
           }
         ]
       },
@@ -629,7 +923,7 @@
       "type": "bargauge",
       "gridPos": {
         "x": 16,
-        "y": 6,
+        "y": 15,
         "w": 8,
         "h": 8
       },
@@ -771,6 +1065,25 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNodeQuarantine (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Node quarantine (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
           }
         ]
       },
@@ -795,7 +1108,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 23,
         "w": 16,
         "h": 8
       },
@@ -897,7 +1210,7 @@
       "type": "piechart",
       "gridPos": {
         "x": 16,
-        "y": 14,
+        "y": 23,
         "w": 8,
         "h": 8
       },
@@ -996,7 +1309,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 31,
         "w": 24,
         "h": 8
       },
@@ -1313,6 +1626,54 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "cyan"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNodeQuarantine (Occurred)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Node quarantine (Occurred)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DemoNodeQuarantine (Recovered)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Node quarantine (Recovered)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
                 }
               },
               {

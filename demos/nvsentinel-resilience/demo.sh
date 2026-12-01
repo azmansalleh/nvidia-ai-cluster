@@ -13,8 +13,8 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
-if [[ -z "$context" || ! "$action" =~ ^(fault|recover|burst|status|logs)$ ]]; then
-  echo "Usage: $0 {fault|recover|burst|status|logs} --context CONTEXT [--execute]" >&2
+if [[ -z "$context" || ! "$action" =~ ^(fault|recover|burst|quarantine|status|logs)$ ]]; then
+  echo "Usage: $0 {fault|recover|burst|quarantine|status|logs} --context CONTEXT [--execute]" >&2
   exit 1
 fi
 kube() { kubectl --context="$context" --request-timeout=20s "$@"; }
@@ -35,10 +35,13 @@ if [[ "$execute" != true ]]; then
   exit 0
 fi
 active=$(kube -n nvsentinel get deployments -o custom-columns=NAME:.metadata.name,REPLICAS:.spec.replicas --no-headers |
-  awk '$1 ~ /^(fault-quarantine|node-drainer|fault-remediation|janitor|janitor-provider|lifecycle-manager)$/ && $2 != "0" {print $1}')
+  awk '$1 ~ /^(node-drainer|fault-remediation|janitor|janitor-provider|lifecycle-manager)$/ && $2 != "0" {print $1}')
 if [[ -n "$active" ]]; then
-  printf 'Monitoring-only demo requires these controllers to be stopped:\n%s\n' "$active" >&2
+  printf 'This demo requires drain and repair controllers to be stopped:\n%s\n' "$active" >&2
   exit 1
+fi
+if [[ "$action" == quarantine ]]; then
+  kube -n nvsentinel rollout status deployment/fault-quarantine --timeout=60s --request-timeout=65s
 fi
 if [[ "$(kube -n "$namespace" get cronjob "resilience-$action" -o jsonpath='{.spec.suspend}')" != true ]]; then
   echo 'The publisher CronJob must remain suspended.' >&2
@@ -56,4 +59,8 @@ kube -n "$namespace" logs "job/$name" --tail=80
 if [[ "$(kube -n "$namespace" get "job/$name" -o jsonpath='{.status.succeeded}')" != 1 ]]; then
   echo 'The publisher Job failed. See its logs above.' >&2
   exit 1
+fi
+if [[ "$action" == quarantine || "$action" == recover ]]; then
+  echo 'Report accepted. NVSentinel updates the node asynchronously; watch the quarantine panels.'
+  kube get node node002 -o 'custom-columns=NODE:.metadata.name,CORDONED:.spec.unschedulable,TAINTS:.spec.taints'
 fi

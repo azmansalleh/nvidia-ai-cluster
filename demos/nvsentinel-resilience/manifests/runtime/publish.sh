@@ -4,10 +4,14 @@
 set -eu
 mode=${1:-}
 case "$mode" in
-  fault|recover|burst) ;;
-  *) echo 'Expected fault, recover, or burst' >&2; exit 1 ;;
+  fault|recover|burst|quarantine) ;;
+  *) echo 'Expected fault, recover, burst, or quarantine' >&2; exit 1 ;;
 esac
 : "${NODE_NAME:?The pod must have a node name}"
+if [ "$NODE_NAME" != node002 ]; then
+  echo 'The demo publisher must run on node002.' >&2
+  exit 1
+fi
 DEMO_TOKEN=$(cat /var/run/demo-token/token)
 test -n "$DEMO_TOKEN"
 export DEMO_TOKEN
@@ -21,6 +25,7 @@ publish() {
   sequence=$((sequence + 1))
   component=GPU
   level=WARN
+  strategy=2
   case "$category" in
     xid) check=DemoGPUWarning; code=13; level=ERROR
       detail="simulated GPU memory access warning, sample=$sequence" ;;
@@ -34,6 +39,8 @@ publish() {
       detail="simulated NIC link flaps=$((sequence % 3 + 1))" ;;
     pcie) check=DemoPCIeWarning; code=DEMO_PCIE_REPLAY; component=PCIe
       detail="simulated PCIe replay count=$((sequence % 11 + 1))" ;;
+    quarantine) check=DemoNodeQuarantine; code=DEMO_QUARANTINE; strategy=1
+      detail='demo node quarantine, action=cordon+NoSchedule' ;;
     *) echo 'Unknown synthetic check' >&2; exit 1 ;;
   esac
   state=warning
@@ -41,8 +48,8 @@ publish() {
   id=$(cat /proc/sys/kernel/random/uuid)
   timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   message="Synthetic $state: $detail; repair=NONE"
-  payload=$(printf '{"version":1,"events":[{"version":1,"agent":"nvsentinel-resilience-demo","componentClass":"%s","checkName":"%s","isFatal":false,"isHealthy":%s,"recommendedAction":0,"errorCode":["%s"],"processingStrategy":2,"generatedTimestamp":"%s","nodeName":"%s","id":"%s","message":"%s"}]}' \
-    "$component" "$check" "$healthy" "$code" "$timestamp" "$NODE_NAME" "$id" "$message")
+  payload=$(printf '{"version":1,"events":[{"version":1,"agent":"nvsentinel-resilience-demo","componentClass":"%s","checkName":"%s","isFatal":false,"isHealthy":%s,"recommendedAction":0,"errorCode":["%s"],"drainOverrides":{"skip":true},"processingStrategy":%s,"generatedTimestamp":"%s","nodeName":"%s","id":"%s","message":"%s"}]}' \
+    "$component" "$check" "$healthy" "$code" "$strategy" "$timestamp" "$NODE_NAME" "$id" "$message")
   # Header expansion keeps the token out of argv and logs.
   if ! grpcurl -plaintext -connect-timeout 5 -max-time 20 -expand-headers \
     -H 'authorization: Bearer ${DEMO_TOKEN}' -H "idempotency-key: $id" \
@@ -79,7 +86,12 @@ recover_check() {
 
 case "$mode" in
   fault) for category in $checks; do publish false "$category"; done ;;
-  recover) for category in $checks; do publish true "$category"; done ;;
+  quarantine) publish false quarantine ;;
+  recover)
+    # Release the node first, then clear the six monitoring checks.
+    publish true quarantine
+    for category in $checks; do publish true "$category"; done
+    ;;
   burst)
     # Fixed waves make each presentation repeatable; counts and timing vary by check.
     repeat_warning xid 1

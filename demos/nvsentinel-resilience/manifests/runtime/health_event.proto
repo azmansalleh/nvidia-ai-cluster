@@ -25,6 +25,11 @@ message HealthEvent {
   repeated string errorCode = 9;
   google.protobuf.Timestamp generatedTimestamp = 12;
   string nodeName = 13;
+  BehaviourOverrides drainOverrides = 15;
   int32 processingStrategy = 16;
   string id = 17;
+}
+message BehaviourOverrides {
+  bool force = 1;
+  bool skip = 2;
 }
