@@ -4,7 +4,7 @@
 set -euo pipefail
 action="${1:-}"
 if [[ $# -gt 0 ]]; then shift; fi
-context=""
+context="${DEMO_CONTEXT:-kubernetes-admin@asalleh-h200-k8s}"
 execute=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -14,7 +14,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ -z "$context" || ! "$action" =~ ^(fault|recover|burst|quarantine|status|logs)$ ]]; then
-  echo "Usage: $0 {fault|recover|burst|quarantine|status|logs} --context CONTEXT [--execute]" >&2
+  echo "Usage: $0 {fault|recover|burst|quarantine|status|logs} [--context CONTEXT] [--execute]" >&2
   exit 1
 fi
 kube() { kubectl --context="$context" --request-timeout=20s "$@"; }

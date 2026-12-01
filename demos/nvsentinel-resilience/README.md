@@ -7,25 +7,26 @@ Show NVSentinel cordon and taint `node002`, then recover it. Existing workloads 
 3. Run the quarantine trigger from this directory:
 
 ```bash
-export DEMO_CONTEXT=kubernetes-admin@asalleh-h200-k8s
-./demo.sh quarantine --context "$DEMO_CONTEXT" --execute
+./demo.sh quarantine --execute
 ```
 
 NVSentinel reads the health event from MongoDB. It cordons `node002` and applies `demo.nvsentinel.nvidia.com/quarantined=true:NoSchedule`.
 
-Watch **Node schedulable** become **Cordoned**, **Demo NoSchedule taint** become **Applied**, and the quarantine timeline change color. **Node Ready** stays Ready. Running-pod panels exclude publisher Jobs.
+Watch **Node schedulable** change from 3 to 2 and **Tainted Nodes** change from 0 to 1. **Node Ready** stays at 3. The timeline shows the quarantine. These three summary cards count the whole cluster. Other node panels follow the Node filter. Running-pod panels exclude publisher Jobs.
 
 4. After the quarantine appears, run recovery:
 
 ```bash
-./demo.sh recover --context "$DEMO_CONTEXT" --execute
+./demo.sh recover --execute
 ```
 
-Recovery publishes a matching healthy report first. NVSentinel removes its demo taint and uncordons the node. The command also recovers all six monitoring checks. Node panels update after the next kube-state-metrics scrape. Wait for **Schedulable** and **Clear** before another quarantine.
+Recovery publishes a matching healthy report first. NVSentinel removes its demo taint and uncordons the node. The command also recovers all six monitoring checks. Node panels update after the next kube-state-metrics scrape. Wait for **Node schedulable = 3** and **Tainted Nodes = 0** before another quarantine.
 
 Fault-quarantine handles node changes. Drain and repair controllers remain disabled. All reports request that NVSentinel skip draining. The publisher tolerates the cordon and demo taint so recovery can run.
 
 The rule matches only the demo agent, `DemoNodeQuarantine`, and `node002`. It replaces the built-in rules. Review `../../manifests/007-nvsentinel/rules-values.yaml` before adapting it.
+
+The script defaults to context `kubernetes-admin@asalleh-h200-k8s`. Set `DEMO_CONTEXT` or pass `--context` to override it.
 
 Use `burst` for 33 occurrences and 33 recoveries across six error types. Use `fault` for one occurrence per type. These checks use `STORE_ONLY` and do not quarantine nodes. Use `logs` or `status` to inspect the demo. Omit `--execute` to preview.
 

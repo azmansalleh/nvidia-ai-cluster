@@ -1,7 +1,7 @@
 {
   "uid": "nvsentinel-resilience-demo",
   "title": "NVSentinel Health Demo",
-  "description": "NVSentinel demo quarantine and recovery on node002. Node panels show Kubernetes state; event counts use the selected Grafana time range.",
+  "description": "Observe synthetic health reports, NVSentinel quarantine, and recovery on node002. Node summaries count the whole cluster; report counts use the selected Grafana time range.",
   "tags": [
     "nvsentinel",
     "demo",
@@ -9,7 +9,7 @@
     "quarantine"
   ],
   "schemaVersion": 39,
-  "version": 6,
+  "version": 7,
   "editable": true,
   "refresh": "5s",
   "time": {
@@ -102,11 +102,11 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 3
+        "h": 12
       },
       "options": {
         "mode": "markdown",
-        "content": "**Quarantine demo:** run `quarantine`, wait for **Cordoned + demo taint**, then run `recover`. NVSentinel changes node002; existing pods continue. Node panels show actual state. Event counts use the selected time range."
+        "content": "## NVSentinel: observe, quarantine, recover\n\nThis demo sends synthetic health reports for `node002`. NVSentinel performs the real node quarantine and recovery. Existing workloads continue.\n\n**Flow:** demo publisher \u2192 NVSentinel platform-connectors \u2192 MongoDB \u2192 fault-quarantine \u2192 Kubernetes node state. Prometheus scrapes NVSentinel report metrics and kube-state-metrics. Grafana shows report activity and actual node state.\n\n1. **Observe:** run `./demo.sh burst --execute`. Six error types produce varied occurrences and recoveries. These monitoring checks leave scheduling unchanged.\n2. **Quarantine:** run `./demo.sh quarantine --execute`. NVSentinel cordons `node002` and applies the demo `NoSchedule` taint. Expect **Node Ready = 3**, **Node schedulable = 2**, and **Tainted Nodes = 1**.\n3. **Recover:** run `./demo.sh recover --execute`. The publisher sends healthy reports. NVSentinel removes its demo taint and uncordons the node. Wait for **3 Ready, 3 schedulable, 0 tainted** after the next scrape.\n\n**Read the dashboard:** the three node summary cards count the whole cluster and ignore the filters. Other node panels follow the **Node** filter. Occurrence and recovery panels also follow **Error type**. Select **Last 10 minutes** to focus report counts on this demo. Recovery clears the node state; earlier reports remain until they leave the selected window.\n\n**Workload protection:** the quarantine rule targets only `node002`. Drain, reset, and reboot controllers stay disabled. Watch the node timeline and running-pod graphs during quarantine and recovery."
       }
     },
     {
@@ -115,7 +115,7 @@
       "type": "stat",
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -163,7 +163,7 @@
       "type": "stat",
       "gridPos": {
         "x": 4,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -211,7 +211,7 @@
       "type": "stat",
       "gridPos": {
         "x": 8,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -261,7 +261,7 @@
       "type": "stat",
       "gridPos": {
         "x": 12,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -269,32 +269,21 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Actual Kubernetes Ready state. The demo cordon and NoSchedule taint leave existing pods running.",
+      "description": "Current count of Ready nodes across the whole cluster. Green at 3 or more; red below 3. Ignores the Node and Error type filters. The demo cordon leaves Ready unchanged.",
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (node) (kube_node_status_condition{node=~\"$node\",condition=\"Ready\",status=\"true\"})",
-          "legendFormat": "{{node}} Ready",
-          "instant": true
+          "expr": "sum(max by (node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"}))",
+          "legendFormat": "Node Ready",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "noValue": "No data",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Not Ready"
-                },
-                "1": {
-                  "text": "Ready"
-                }
-              }
-            }
-          ],
+          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -304,24 +293,29 @@
               },
               {
                 "color": "green",
-                "value": 1
+                "value": 3
               }
             ]
-          }
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "min": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -330,7 +324,7 @@
       "type": "stat",
       "gridPos": {
         "x": 16,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -338,32 +332,21 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Actual Kubernetes scheduling state. NVSentinel cordons node002 for the dedicated quarantine check and uncordons it after recovery.",
+      "description": "Current count of uncordoned nodes across the whole cluster. Green at 3 or more; red below 3. Ignores the Node and Error type filters. Demo quarantine changes 3 to 2; recovery restores 3. Other scheduling constraints, such as taints, are not counted here.",
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})",
-          "legendFormat": "{{node}} schedulable",
-          "instant": true
+          "expr": "sum(1 - max by (node) (kube_node_spec_unschedulable))",
+          "legendFormat": "Node schedulable",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "noValue": "No data",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Cordoned"
-                },
-                "1": {
-                  "text": "Schedulable"
-                }
-              }
-            }
-          ],
+          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -373,24 +356,29 @@
               },
               {
                 "color": "green",
-                "value": 1
+                "value": 3
               }
             ]
-          }
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "min": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -399,7 +387,7 @@
       "type": "stat",
       "gridPos": {
         "x": 20,
-        "y": 3,
+        "y": 12,
         "w": 4,
         "h": 4
       },
@@ -450,11 +438,11 @@
     },
     {
       "id": 13,
-      "title": "Demo NoSchedule taint",
+      "title": "Tainted Nodes",
       "type": "stat",
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 16,
         "w": 6,
         "h": 4
       },
@@ -462,32 +450,21 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Actual demo taint per node. Clear means the node exists in kube-state-metrics and has no matching demo taint. Other taints do not affect this panel.",
+      "description": "Current count of nodes with the demo quarantine NoSchedule taint across the whole cluster. Green at 0; red at 1 or more. Ignores the Node and Error type filters. Other taints are excluded. No data means node state metrics are absent.",
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by (node) (kube_node_spec_taint{node=~\"$node\",key=\"demo.nvsentinel.nvidia.com/quarantined\",value=\"true\",effect=\"NoSchedule\"})) or on (node) (0 * (max by (node) (kube_node_spec_unschedulable{node=~\"$node\"})))",
-          "legendFormat": "{{node}} demo taint",
-          "instant": true
+          "expr": "sum((max by (node) (kube_node_spec_taint{key=\"demo.nvsentinel.nvidia.com/quarantined\",value=\"true\",effect=\"NoSchedule\"})) or on (node) (0 * max by (node) (kube_node_spec_unschedulable)))",
+          "legendFormat": "Tainted Nodes",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "noValue": "No data",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Clear"
-                },
-                "1": {
-                  "text": "Applied"
-                }
-              }
-            }
-          ],
+          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -500,21 +477,26 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "min": 0
         },
         "overrides": []
       },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -523,7 +505,7 @@
       "type": "stat",
       "gridPos": {
         "x": 6,
-        "y": 7,
+        "y": 16,
         "w": 6,
         "h": 4
       },
@@ -572,7 +554,7 @@
       "type": "state-timeline",
       "gridPos": {
         "x": 12,
-        "y": 7,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -666,7 +648,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 20,
         "w": 12,
         "h": 4
       },
@@ -728,7 +710,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 24,
         "w": 16,
         "h": 8
       },
@@ -923,7 +905,7 @@
       "type": "bargauge",
       "gridPos": {
         "x": 16,
-        "y": 15,
+        "y": 24,
         "w": 8,
         "h": 8
       },
@@ -1108,7 +1090,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 32,
         "w": 16,
         "h": 8
       },
@@ -1210,7 +1192,7 @@
       "type": "piechart",
       "gridPos": {
         "x": 16,
-        "y": 23,
+        "y": 32,
         "w": 8,
         "h": 8
       },
@@ -1309,7 +1291,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 40,
         "w": 24,
         "h": 8
       },
