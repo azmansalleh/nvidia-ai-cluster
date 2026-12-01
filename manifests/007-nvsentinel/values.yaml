@@ -6,9 +6,9 @@ global:
     enabled: false
   nodeDrainer:
     enabled: false
-  # Monitoring only. No datastore or node maintenance controllers.
+  # Datastore enabled. Node maintenance controllers remain disabled.
   mongodbStore:
-    enabled: false
+    enabled: true
   faultRemediation:
     enabled: false
   janitor:
@@ -121,3 +121,52 @@ podMonitor:
 
 postgresql:
   enabled: false
+
+# One replica for the demo. Keep MongoDB and its operator off the head node.
+mongodb-store:
+  useBitnami: false
+  usePerconaOperator: true
+  job:
+    nodeSelector:
+      kubernetes.io/hostname: node001
+  psmdb-operator:
+    nodeSelector:
+      kubernetes.io/hostname: node001
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+  psmdb-db:
+    unsafeFlags:
+      replsetSize: true
+    replsets:
+      rs0:
+        size: 1
+        nodeSelector:
+          kubernetes.io/hostname: node001
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1536Mi
+        configuration: |
+          replication:
+            oplogSizeMB: 990
+          storage:
+            wiredTiger:
+              engineConfig:
+                cacheSizeGB: 0.25
+          setParameter:
+            authenticationMechanisms: "MONGODB-X509,SCRAM-SHA-256,SCRAM-SHA-1"
+        sidecars: []
+        volumeSpec:
+          pvc:
+            storageClassName: local-path
+            resources:
+              requests:
+                storage: 8Gi
