@@ -51,8 +51,23 @@ verify() {
   [[ -n "$artifact" ]] || { echo 'No snapshot artifact recorded.' >&2; exit 1; }
   kube wait --for=create pod -l "$selector" --timeout="${timeout}s"
   pod="$(target)"
-  kube wait "pod/$pod" --for=condition=Ready --timeout="${timeout}s"
-  kube wait "pod/$pod" --for=condition=nvidia.com/Restored=True --timeout="${timeout}s"
+  local restore_deadline=$((SECONDS + timeout)) state failure
+  while :; do
+    state="$(kube get pod "$pod" -o json)"
+    failure="$(jq -r '[.status.conditions[]? | select(.type == "nvidia.com/Restored" and
+      .status == "False" and (.reason | test("Failed|Incompatible|Rejected|Error"))) |
+      "\(.reason): \(.message)"] | join("; ")' <<<"$state")"
+    [[ -z "$failure" ]] || { echo "FAIL: $pod: $failure" >&2; return 1; }
+    if jq -e 'any(.status.containerStatuses[]?; .restartCount > 0) or
+      (.status.phase == "Failed")' <<<"$state" >/dev/null; then
+      echo "FAIL: $pod failed or restarted; inspect its restore condition and logs." >&2; return 1
+    fi
+    if jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True") and
+      any(.status.conditions[]?; .type == "nvidia.com/Restored" and .status == "True")' \
+      <<<"$state" >/dev/null; then break; fi
+    if (( SECONDS >= restore_deadline )); then echo "Timed out waiting for $pod to restore and become ready." >&2; return 1; fi
+    sleep 1
+  done
   kube get pod "$pod" -o json | jq -e --arg artifact "$artifact" '
     .metadata.annotations["nvidia.com/restore-from"] == $artifact and
     any(.status.conditions[]?; .type == "nvidia.com/Restored" and .status == "True") and

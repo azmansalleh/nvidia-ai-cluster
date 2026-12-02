@@ -1,0 +1,17 @@
+[
+  {
+    "op": "test",
+    "path": "/spec/devicePlugin/env/0/name",
+    "value": "DEVICE_LIST_STRATEGY"
+  },
+  {
+    "op": "test",
+    "path": "/spec/devicePlugin/env/0/value",
+    "value": "cdi-cri,cdi-annotations,volume-mounts"
+  },
+  {
+    "op": "replace",
+    "path": "/spec/devicePlugin/env/0/value",
+    "value": "cdi-cri,cdi-annotations"
+  }
+]

@@ -82,6 +82,53 @@ The donor and capture start independently: if capture initializes before a usabl
 ModelExpress source is published, it may load from disk. Inspect capture logs;
 do not count that as a successful P2P transfer.
 
+## Restore rejected for a GPU UUID mount; donor rollout pending
+
+The observed checkpoint completed, but the destination Pod had
+`nvidia.com/Restored=False`, reason `RestoreIncompatible`, with
+`mount: source /run/nvidia-container-devices/GPU-..., target missing`.
+The capture and restore received different physical GPUs. The GPU device plugin
+was configured with `DEVICE_LIST_STRATEGY=cdi-cri,cdi-annotations,volume-mounts`;
+the UUID-specific mount from `volume-mounts` failed Snapshot's mount compatibility
+check. This is a platform compatibility issue, not a startup timeout.
+
+`manifests/gpu-device-plugin-cdi.patch.json` is a **manual, cluster-wide** repair
+candidate, deliberately excluded from `kustomization.yaml`. It removes only
+`volume-mounts`, retaining the existing CDI injection routes. Its tests guard the
+exact ClusterPolicy environment entry observed during diagnosis; inspect the
+policy first if a test fails. NVIDIA documents these injection options in the
+[device plugin configuration](https://github.com/NVIDIA/k8s-device-plugin/blob/v0.19.3/README.md#configuration-option-details).
+
+```bash
+kubectl --context=kubernetes-admin@asalleh-h200-k8s patch clusterpolicy cluster-policy \
+  --type=json --patch-file manifests/gpu-device-plugin-cdi.patch.json
+kubectl --context=kubernetes-admin@asalleh-h200-k8s -n gpu-operator \
+  rollout status daemonset/nvidia-device-plugin-daemonset --timeout=180s
+```
+
+Persist the same `devicePlugin.env` setting in the GPU Operator Helm values used
+to manage the cluster; patching the ClusterPolicy alone does not update Helm's
+saved release configuration. This changes new GPU allocations cluster-wide and
+requires validation. Do not edit the captured inventory in `aicr/snapshot.yaml`
+as a substitute for updating the deployment configuration.
+
+After the plugin rollout, **recapture**: the old artifact still contains its
+original mount layout. The existing donor rollout also cannot surge: `node002`
+currently advertises one GPU, held by the old donor. Node health labels report one
+GPU present versus two expected; investigate the missing GPU separately.
+Deleting only the old donor Pod would let its old Deployment recreate it.
+
+For this demo, use a maintenance window and temporarily pause automated sync of
+its Argo CD Application. Delete the demo DGD and wait for its worker/donor child
+workloads to terminate. Remove only this demo's old SnapshotJobs and PodSnapshots,
+then sync the demo Application to recreate the DGD and capture on the CDI-only
+allocation path. Restore the Application's previous automatic-sync policy.
+Keep the model-download Jobs, Redis, ModelExpress, cache PVCs and shared Snapshot
+storage intact. This clean recreation avoids old and replacement donors competing
+for the one available GPU. Confirm the old UUID mount error is gone, then run
+`./demo.sh verify` and `./demo.sh infer` before measuring timings. Further
+ModelExpress transport lifecycle issues may become visible after this gate passes.
+
 ## UCX failure during CUDA graph capture
 
 If a checkpoint Pod exits with `cuStreamSynchronize(*stream) failed: operation
