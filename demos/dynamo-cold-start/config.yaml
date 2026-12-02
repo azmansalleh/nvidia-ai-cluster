@@ -1,2 +1,2 @@
 name: dynamo-cold-start
-enabled: "false"
+enabled: "true"
