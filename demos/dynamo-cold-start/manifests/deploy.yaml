@@ -1,0 +1,250 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Combined ModelExpress + Snapshot integration candidate; live validation pending.
+# Each replica fits on one node. See ../README.md for prerequisites and verification.
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: dynamo-modelexpress-snapshot
+  namespace: demo-dynamo-cold-start
+  annotations:
+    nvidia.com/enable-grove: 'false'
+    demo.nvidia-ai-cluster.io/status: experimental-unvalidated
+    demo.nvidia-ai-cluster.io/upstream-modelexpress: https://github.com/ai-dynamo/modelexpress/blob/main/examples/dynamo_p2p_transfer_k8s/vllm/vllm-multi-node-aggregated.yaml
+    demo.nvidia-ai-cluster.io/upstream-snapshot: https://github.com/ai-dynamo/snapshot
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  backendFramework: vllm
+  components:
+  - name: Frontend
+    type: frontend
+    replicas: 1
+    podTemplate:
+      spec:
+        nodeSelector:
+          kubernetes.io/hostname: node001
+        tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+        volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: cold-start-cache-target
+        containers:
+        - name: main
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          imagePullPolicy: IfNotPresent
+          command:
+          - python3
+          - -m
+          - dynamo.frontend
+          args:
+          - --router-min-initial-workers
+          - '0'
+          env:
+          - name: HF_HOME
+            value: /model-cache
+          - name: HF_HUB_OFFLINE
+            value: '1'
+          volumeMounts:
+          - name: model-cache
+            mountPath: /model-cache
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: '2'
+              memory: 4Gi
+  - name: VllmWorker
+    type: worker
+    replicas: 1
+    sharedMemorySize: 8Gi
+    podTemplate:
+      spec:
+        runtimeClassName: nvidia
+        nodeSelector:
+          kubernetes.io/hostname: node001
+        tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+        volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: cold-start-cache-target
+        - name: criu-work
+          emptyDir: {}
+        securityContext:
+          fsGroup: 1000
+          fsGroupChangePolicy: OnRootMismatch
+        containers:
+        - name: main
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          imagePullPolicy: IfNotPresent
+          command:
+          - python3
+          - -m
+          - dynamo.vllm
+          args:
+          - --model
+          - Qwen/Qwen3-0.6B
+          - --served-model-name
+          - Qwen/Qwen3-0.6B
+          - --tensor-parallel-size
+          - '1'
+          - --max-model-len
+          - '2048'
+          - --gpu-memory-utilization
+          - '0.3'
+          - --max-num-seqs
+          - '1'
+          - --load-format
+          - modelexpress
+          env:
+          - name: HF_HOME
+            value: /model-cache
+          - name: HF_HUB_OFFLINE
+            value: '1'
+          - name: OMPI_MCA_pml
+            value: ob1
+          - name: OMPI_MCA_btl
+            value: tcp,self
+          - name: TORCHINDUCTOR_COMPILE_THREADS
+            value: '1'
+          - name: VLLM_PLUGINS
+            value: modelexpress
+          - name: MX_P2P_METADATA
+            value: '1'
+          - name: MX_SERVER_ADDRESS
+            value: modelexpress:8001
+          - name: MODEL_EXPRESS_URL
+            value: modelexpress:8001
+          - name: MX_METADATA_PORT
+            value: '5555'
+          - name: MX_WORKER_GRPC_PORT
+            value: '6555'
+          - name: NIXL_LOG_LEVEL
+            value: INFO
+          - name: MX_ARTIFACT_TRANSFER
+            value: '0'
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+          volumeMounts:
+          - name: model-cache
+            mountPath: /model-cache
+          - name: criu-work
+            mountPath: /var/criu-work
+          securityContext:
+            capabilities:
+              add:
+              - IPC_LOCK
+          resources:
+            requests:
+              cpu: '4'
+              memory: 16Gi
+              nvidia.com/gpu: '1'
+            limits:
+              cpu: '8'
+              memory: 32Gi
+              nvidia.com/gpu: '1'
+      metadata:
+        annotations:
+          nvidia.com/snapshot-multi-gpu: enabled
+    experimental:
+      checkpoint:
+        enabled: true
+        startupPolicy: WaitForCheckpoint
+  - name: ModelExpressSource
+    type: worker
+    replicas: 1
+    sharedMemorySize: 8Gi
+    podTemplate:
+      spec:
+        runtimeClassName: nvidia
+        nodeSelector:
+          kubernetes.io/hostname: node002
+        tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+        volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: cold-start-cache-donor
+        securityContext:
+          fsGroup: 1000
+          fsGroupChangePolicy: OnRootMismatch
+        containers:
+        - name: main
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          imagePullPolicy: IfNotPresent
+          command:
+          - python3
+          - -m
+          - dynamo.vllm
+          args:
+          - --model
+          - Qwen/Qwen3-0.6B
+          - --served-model-name
+          - cold-start-donor
+          - --tensor-parallel-size
+          - '1'
+          - --max-model-len
+          - '2048'
+          - --gpu-memory-utilization
+          - '0.3'
+          - --max-num-seqs
+          - '1'
+          - --load-format
+          - modelexpress
+          env:
+          - name: HF_HOME
+            value: /model-cache
+          - name: HF_HUB_OFFLINE
+            value: '1'
+          - name: OMPI_MCA_pml
+            value: ob1
+          - name: OMPI_MCA_btl
+            value: tcp,self
+          - name: TORCHINDUCTOR_COMPILE_THREADS
+            value: '1'
+          - name: VLLM_PLUGINS
+            value: modelexpress
+          - name: MX_P2P_METADATA
+            value: '1'
+          - name: MX_SERVER_ADDRESS
+            value: modelexpress:8001
+          - name: MODEL_EXPRESS_URL
+            value: modelexpress:8001
+          - name: MX_METADATA_PORT
+            value: '5555'
+          - name: MX_WORKER_GRPC_PORT
+            value: '6555'
+          - name: NIXL_LOG_LEVEL
+            value: INFO
+          - name: MX_ARTIFACT_TRANSFER
+            value: '0'
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+          volumeMounts:
+          - name: model-cache
+            mountPath: /model-cache
+          securityContext:
+            capabilities:
+              add:
+              - IPC_LOCK
+          resources:
+            requests:
+              cpu: '4'
+              memory: 16Gi
+              nvidia.com/gpu: '1'
+            limits:
+              cpu: '8'
+              memory: 32Gi
+              nvidia.com/gpu: '1'

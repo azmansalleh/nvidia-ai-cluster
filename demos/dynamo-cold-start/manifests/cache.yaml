@@ -1,0 +1,127 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Combined ModelExpress + Snapshot integration candidate; live validation pending.
+# Each replica fits on one node. See ../README.md for prerequisites and verification.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cold-start-cache-target
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cold-start-download-target
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 1800
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        kubernetes.io/hostname: node001
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+      - name: download
+        image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+        command:
+        - python3
+        - -c
+        args:
+        - from huggingface_hub import snapshot_download; print(snapshot_download("Qwen/Qwen3-0.6B",
+          revision="main"), flush=True)
+        env:
+        - name: HF_HOME
+          value: /model-cache
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        volumeMounts:
+        - name: model-cache
+          mountPath: /model-cache
+      volumes:
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: cold-start-cache-target
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cold-start-cache-donor
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cold-start-download-donor
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 1800
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        kubernetes.io/hostname: node002
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+      - name: download
+        image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+        command:
+        - python3
+        - -c
+        args:
+        - from huggingface_hub import snapshot_download; print(snapshot_download("Qwen/Qwen3-0.6B",
+          revision="main"), flush=True)
+        env:
+        - name: HF_HOME
+          value: /model-cache
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        volumeMounts:
+        - name: model-cache
+          mountPath: /model-cache
+      volumes:
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: cold-start-cache-donor

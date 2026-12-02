@@ -6,6 +6,7 @@ Independent workloads demo on the cluster. Each demo owns its deployment, config
 | Demo                                          | Namespace                   | GPU requirement        |
 | --------------------------------------------- | --------------------------- | ---------------------- |
 | [Dynamo model serving](dynamo-model-serving/) | `demo-dynamo-model-serving` | See demo prerequisites |
+| [Dynamo cold start](dynamo-cold-start/) | `demo-dynamo-cold-start` | Two matching GPUs during ModelExpress comparison |
 | [NVSentinel resilience](nvsentinel-resilience/) | `demo-nvsentinel-resilience` | None; monitoring only |
 
 
