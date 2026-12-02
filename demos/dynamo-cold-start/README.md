@@ -82,6 +82,28 @@ The donor and capture start independently: if capture initializes before a usabl
 ModelExpress source is published, it may load from disk. Inspect capture logs;
 do not count that as a successful P2P transfer.
 
+## UCX failure during CUDA graph capture
+
+If a checkpoint Pod exits with `cuStreamSynchronize(*stream) failed: operation
+not permitted when stream is capturing`, the failure happened during vLLM engine
+initialization, before Snapshot could capture the application. The observed run
+loaded model weights and published ModelExpress metadata, then crashed while
+capturing CUDA graphs with UCX activity in the background.
+
+Both worker argument lists use `--compilation-config '{"cudagraph_mode":"NONE"}'`
+as a workaround to validate. This disables CUDA graphs while retaining
+`torch.compile`; it can affect serving latency and throughput. Keep this setting
+identical in any baseline comparison. Snapshot still captures initialized model
+and compiled state, but this configuration cannot demonstrate skipping CUDA graph
+capture on restore. Successful capture, restore and inference remain required
+before presenting timings or claiming combined lifecycle support.
+
+Sync the changed DGD and wait for its newly generated checkpoint. Changing engine
+arguments should produce a new checkpoint identity; the failed checkpoint has
+exhausted its retries, so restarting its container is insufficient. Do not delete
+shared snapshot storage or model-cache PVCs. After the replacement target is
+ready, run `./demo.sh verify` followed by `./demo.sh infer`.
+
 ## Missing restore context after restore
 
 If the worker reports `snapshot restore context file not found:

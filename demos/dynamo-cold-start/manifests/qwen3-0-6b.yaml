@@ -102,6 +102,10 @@ spec:
           - '1'
           - --load-format
           - modelexpress
+          # UCX background transfers can conflict with CUDA graph capture.
+          # Keep torch.compile enabled; disable only CUDA graphs.
+          - --compilation-config
+          - '{"cudagraph_mode":"NONE"}'
           env:
           - name: HF_HOME
             value: /model-cache
@@ -201,6 +205,10 @@ spec:
           - '1'
           - --load-format
           - modelexpress
+          # UCX background transfers can conflict with CUDA graph capture.
+          # Keep torch.compile enabled; disable only CUDA graphs.
+          - --compilation-config
+          - '{"cudagraph_mode":"NONE"}'
           env:
           - name: HF_HOME
             value: /model-cache
