@@ -144,7 +144,7 @@ spec:
               - IPC_LOCK
           resources:
             requests:
-              cpu: '4'
+              cpu: '2'
               memory: 16Gi
               nvidia.com/gpu: '1'
             limits:
