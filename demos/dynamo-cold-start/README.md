@@ -5,9 +5,10 @@ worker on `node001`, behind one Dynamo frontend. All resources are in `manifests
 
 | File | Purpose |
 | --- | --- |
-| `manifests/deploy.yaml` | DynamoGraphDeployment: frontend, ModelExpress source and Snapshot-enabled target |
-| `manifests/coordinator.yaml` | ModelExpress server and Redis discovery |
-| `manifests/cache.yaml` | Two node-local model-cache PVCs and model-download Jobs |
+| `manifests/qwen3-0-6b.yaml` | DynamoGraphDeployment: frontend, ModelExpress source and Snapshot-enabled target |
+| `manifests/redis.yaml` | Redis discovery |
+| `manifests/modelexpress.yaml` | ModelExpress server |
+| `manifests/model-download.yaml` | Two node-local model-cache PVCs and model-download Jobs |
 | `manifests/kustomization.yaml` | Installs the complete demo in `demo-dynamo-cold-start` |
 
 The manifests define the resources. The small `demo.sh` script handles the live
@@ -23,7 +24,8 @@ peer transfers before presenting a combined speedup.
 ## Prerequisites
 
 - Dynamo platform 1.6.2 with checkpoint integration enabled, plus the separately
-  installed Snapshot operator and healthy agents on both nodes.
+  installed Snapshot **0.2.0** operator and healthy agents on both nodes. Match
+  the version in Dynamo 1.6.2's [platform chart](https://github.com/ai-dynamo/dynamo/blob/v1.6.2/deploy/helm/charts/platform/Chart.yaml).
 - One free, matching full GPU on each node, supported drivers and Snapshot privileges.
   Each replica stays on one node (TP=1). ModelExpress transfers between nodes;
   this does not checkpoint a replica spanning multiple nodes.
@@ -40,6 +42,19 @@ be too short to show a large ModelExpress benefit. A larger model requires updat
 the model references, cache sizes, GPU memory settings and Snapshot artifact capacity.
 
 ## Deploy
+
+Resource names use the model or service: DGD `qwen3-0-6b` (worker Pod prefix
+`qwen3-0-6b-worker`, donor prefix `qwen3-0-6b-donor`), Redis `redis`, ModelExpress
+`modelexpress`, and Jobs `model-download-target` / `model-download-donor`.
+The existing model-cache PVC names are retained to reuse downloaded data.
+
+When syncing this rename into an existing deployment, Argo CD replaces the old DGD,
+Redis resources and download Jobs. The replacement workers need the old workers'
+GPUs and CPU reservations to be released. If sync stalls waiting for resources,
+prune the old `dynamo-modelexpress-snapshot` DGD through Argo CD, then retry the
+sync. The renamed DGD creates a new checkpoint; allow capture to complete before
+running the demo script. Do not delete the model-cache PVCs.
+
 
 Set `enabled: "true"` in `config.yaml`, commit and push. The existing demo
 ApplicationSet installs this directory's `manifests/` into its own namespace.
@@ -66,6 +81,29 @@ The DGD remains visible after startup. There is no automatic end-of-demo deletio
 The donor and capture start independently: if capture initializes before a usable
 ModelExpress source is published, it may load from disk. Inspect capture logs;
 do not count that as a successful P2P transfer.
+
+## Missing restore context after restore
+
+If the worker reports `snapshot restore context file not found:
+/snapshot-control/restore-context.json`, check the platform versions before
+changing worker arguments. Dynamo 1.6.2 expects Snapshot 0.2.0. Snapshot 0.3.0
+replaces the destination command with a restore proxy, bypassing Dynamo's standby
+entrypoint that writes the new Pod's restore-time environment. The Pod can report
+`nvidia.com/Restored=True` while the application fails afterward. See Snapshot
+0.3.0's [restore contract](https://github.com/ai-dynamo/snapshot/blob/v0.3.0/docs/reference/restore-pod-contract.md).
+
+The platform Application in `../../manifests/012-snapshot/application.yaml` and
+`../../manifests/recipe.yaml` are pinned to 0.2.0. Sync the platform change and wait
+for its operator and all node agents to use 0.2.0. This changes the shared Snapshot
+installation; coordinate other Snapshot workloads before rolling it back. Treat
+checkpoints captured with 0.3.0 as requiring a fresh capture on the matched stack
+rather than assuming backward artifact compatibility. Recreate this demo's
+checkpoint through the DGD controller, then replace the failed serving Pod.
+Keep shared platform storage and unrelated snapshots intact.
+
+Run `./demo.sh verify` and a successful `./demo.sh infer` before timing restores.
+Do not create an empty context file: it must contain the new Pod's resolved
+environment, not the environment saved in the checkpoint.
 
 ## Run the live demo
 
@@ -107,7 +145,7 @@ to first token. It does not calculate a baseline speedup. Compare with a separat
 baseline using the same image, model, hardware and cache conditions, and report
 initial downloads, donor warmup and snapshot capture separately.
 
-The donor uses the alias `cold-start-donor`, so a request for the target model must
+The donor uses the alias `qwen3-0-6b-donor`, so a request for the target model must
 be served by the target worker. For ModelExpress, inspect receiving-worker or
 capture logs for an actual completed tensor transfer. Plugin initialization and
 successful Snapshot restore alone do not prove a P2P transfer. To validate the

@@ -27,8 +27,8 @@ for dependency in kubectl jq curl; do
   command -v "$dependency" >/dev/null || { echo "Missing dependency: $dependency" >&2; exit 1; }
 done
 namespace=demo-dynamo-cold-start
-dgd=dynamo-modelexpress-snapshot
-selector="nvidia.com/dynamo-graph-deployment-name=$dgd,nvidia.com/dynamo-component=VllmWorker,!nvidia.com/snapshot-job"
+dgd=qwen3-0-6b
+selector="nvidia.com/dynamo-graph-deployment-name=$dgd,nvidia.com/dynamo-component=Worker,!nvidia.com/snapshot-job"
 timeout="${DEMO_TIMEOUT:-600}"
 port="${DEMO_PORT:-18001}"
 model="${DEMO_MODEL:-Qwen/Qwen3-0.6B}"
@@ -46,8 +46,8 @@ target() {
     if length == 1 then .[0].metadata.name else error("Expected one active target Pod") end'
 }
 verify() {
-  kube wait "dgd/$dgd" --for='jsonpath={.status.checkpoints.VllmWorker.ready}=true' --timeout="${timeout}s"
-  artifact="$(kube get dgd "$dgd" -o jsonpath='{.status.checkpoints.VllmWorker.checkpointName}')"
+  kube wait "dgd/$dgd" --for='jsonpath={.status.checkpoints.Worker.ready}=true' --timeout="${timeout}s"
+  artifact="$(kube get dgd "$dgd" -o jsonpath='{.status.checkpoints.Worker.checkpointName}')"
   [[ -n "$artifact" ]] || { echo 'No snapshot artifact recorded.' >&2; exit 1; }
   kube wait --for=create pod -l "$selector" --timeout="${timeout}s"
   pod="$(target)"
@@ -141,7 +141,7 @@ case "$action" in
   restart) restart; timings ;;
   infer) verify; infer; timings ;;
   logs)
-    kube logs -l "nvidia.com/dynamo-graph-deployment-name=$dgd,nvidia.com/dynamo-component in (VllmWorker,ModelExpressSource)" \
+    kube logs -l "nvidia.com/dynamo-graph-deployment-name=$dgd,nvidia.com/dynamo-component in (Worker,Donor)" \
       -c main --prefix --tail=100 --max-log-requests=10
     ;;
   run)

@@ -19,7 +19,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: cold-start-download-target
+  name: model-download-target
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 spec:
@@ -81,7 +81,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: cold-start-download-donor
+  name: model-download-donor
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 spec:
